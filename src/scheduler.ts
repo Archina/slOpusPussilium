@@ -62,7 +62,8 @@ export function buildSession(deck: Deck, state: LearnerState, limit = 10): Sessi
   return selected.map((card) => {
     const progress = state.cards[cardKey(deck.id, card.id)];
     const failures = progress?.failures ?? 0;
-    return { ...card, status: !progress ? "unseen" : progress.dueAt <= now ? "due" : "scheduled", failures, rank: rankForFailures(failures) };
+    const strain = state.cardAdaptation[cardKey(deck.id, card.id)]?.strain ?? 0;
+    return { ...card, status: !progress ? "unseen" : progress.dueAt <= now ? "due" : "scheduled", failures, rank: rankForFailures(failures), strain };
   });
 }
 

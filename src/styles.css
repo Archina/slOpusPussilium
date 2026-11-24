@@ -71,12 +71,20 @@ main { position: relative; padding: 1.35rem 1.25rem; min-height: calc(100vh - 5.
 .answer-ink.is-writing::after { content:""; position:absolute; width:84%; height:2px; background:linear-gradient(90deg,transparent,var(--accent-pale),transparent); box-shadow:0 0 11px var(--accent-pale); animation:ember-line 1.8s ease .48s forwards; }
 .card-scene.is-returning { pointer-events:none; animation:return-to-deck .76s cubic-bezier(.54,.02,.7,.5) forwards; }
 .card-scene.is-discard { animation-name:discard-card; }
+.card-cracks { position:absolute !important; z-index:0 !important; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; filter:drop-shadow(0 0 2px #080511); }
+.card-cracks .crack { fill:none; stroke:#160d27; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; vector-effect:non-scaling-stroke; }
+.card-cracks.strain-2 .crack { stroke-width:2.5; }
+.card-cracks.strain-3 .crack,.card-cracks.strain-4 .crack { stroke:var(--accent-pale); stroke-width:2.8; filter:drop-shadow(0 0 5px var(--accent-warm)); }
+.card-cracks.strain-4 .crack { filter:drop-shadow(0 0 7px var(--accent-warm)); }
+.card-cracks.is-spreading .crack { stroke-dasharray:620; stroke-dashoffset:620; animation:spread-crack .62s ease-out forwards; }
+.strain-3 .card-face,.strain-4 .card-face { border-color:var(--accent-pale); box-shadow:0 21px 25px var(--shadow),0 0 24px var(--glow-soft),inset 0 0 52px var(--glow-soft); }
 @keyframes ink-reveal { from { clip-path:inset(0 0 100% 0); opacity:.15; } to { clip-path:inset(0 0 0 0); opacity:1; } }
 @keyframes ember-line { from { transform:translateY(-145px); opacity:0; } 10% { opacity:.9; } to { transform:translateY(145px); opacity:0; } }
+@keyframes spread-crack { to { stroke-dashoffset:0; } }
 @keyframes return-to-deck { 0% { opacity:1; transform:translateY(0) rotate(0) scale(1); } 45% { transform:translateY(20px) rotate(9deg) scale(.92); } 100% { opacity:0; transform:translateY(155px) rotate(-7deg) scale(.48); } }
 @keyframes discard-card { 0% { opacity:1; transform:translate(0) rotate(0) scale(1); } 100% { opacity:0; transform:translate(65vw,-25px) rotate(18deg) scale(.72); } }
 @keyframes draw-card { from { opacity:0; transform:translateY(100px) rotate(-11deg) scale(.78); } to { opacity:1; transform:translateY(0) rotate(0) scale(1); } }
-@media (prefers-reduced-motion: reduce) { .card-scene { animation:none; }.card-face { transition:none; }.answer-ink { clip-path:none; opacity:1; }.answer-ink.is-writing::after { display:none; } }
+@media (prefers-reduced-motion: reduce) { .card-scene { animation:none; }.card-face { transition:none; }.answer-ink { clip-path:none; opacity:1; }.answer-ink.is-writing::after { display:none; }.card-cracks.is-spreading .crack { animation:none; stroke-dashoffset:0; } }
 .grading .primary { background:var(--accent-gradient); color:var(--on-accent); }
 
 /* Persistent learning, difficulty, and daily-session controls */
@@ -119,6 +127,10 @@ main { position: relative; padding: 1.35rem 1.25rem; min-height: calc(100vh - 5.
 .editable-cards { display:grid; gap:.55rem; }
 .editable-card { position:relative; display:grid; gap:.55rem; padding:.7rem 2.7rem .7rem .7rem; border:1px solid var(--border); border-radius:.6rem; background:var(--surface-glass); }
 .remove-card { position:absolute; top:.6rem; right:.6rem; width:1.7rem; height:1.7rem; border-radius:50%; color:var(--accent-soft); background:var(--surface-elevated); }
+.remove-card:disabled { cursor:not-allowed; opacity:.35; }
+.editable-card.is-strained { padding-bottom:3.3rem; border-color:var(--accent-dim); box-shadow:inset 0 0 20px var(--glow-soft); }
+.reforge-card-button { position:absolute; right:.7rem; bottom:.65rem; padding:.42rem .65rem; border:1px solid var(--accent-dim); border-radius:.45rem; color:var(--on-accent); background:var(--accent-gradient); font-size:.63rem; font-weight:700; }
+.reforge-card-button:disabled { color:var(--text-muted); background:var(--surface-deep); cursor:not-allowed; opacity:.7; }
 .editor-limit { margin:.75rem 0; font-size:.68rem; }
 .deck-editor footer { position:sticky; z-index:3; bottom:-1.2rem; display:flex; justify-content:flex-end; gap:.8rem; margin-top:1rem; padding:1rem 0; background:var(--bg-raised); }
 @media (min-width:700px) { .identity-fields { grid-template-columns:1fr 1fr; }.wide-field { grid-column:1/-1; }.symbol-picker { grid-template-columns:repeat(6,1fr); }.editable-card { grid-template-columns:1fr 1fr; }.deck-open { display:block; }.deck-open .sigil { margin-bottom:1rem; } }
@@ -145,6 +157,25 @@ main { position: relative; padding: 1.35rem 1.25rem; min-height: calc(100vh - 5.
 .bonus-slider input { width:100%; accent-color:var(--accent-warm); }
 .bonus-slider small { color:var(--text-muted); text-align:center; }
 .xp-meter { height:7px; box-shadow:0 0 14px var(--glow-soft); }
+.embers { color:var(--accent-warm); white-space:nowrap; font-size:.72rem; text-shadow:0 0 10px var(--glow-soft); }
+
+/* Card Reforge workshop */
+.reforge-overlay { z-index:30; }
+.reforge-wizard { width:min(760px,100%); }
+.reforge-balance { display:flex; justify-content:space-between; align-items:center; margin:.2rem 0 1rem; padding:.65rem .8rem; border:1px solid var(--accent-dim); border-radius:.55rem; color:var(--accent-pale); background:var(--surface-glass); }
+.source-card { position:relative; padding:1rem; overflow:hidden; border:1px solid var(--border-strong); border-radius:.7rem; background:radial-gradient(circle at 85% 0,var(--surface-highlight),var(--surface-deep) 70%); box-shadow:inset 0 0 28px var(--glow-soft); }
+.source-card::after { content:""; position:absolute; top:-1rem; right:2rem; width:2px; height:140%; background:var(--accent-pale); box-shadow:0 0 8px var(--accent-warm); transform:rotate(28deg); opacity:.65; }
+.source-card h3 { max-width:90%; margin:.4rem 0; }
+.source-card p:not(.eyebrow) { color:var(--text-muted); }
+.reforge-heading { display:flex; justify-content:space-between; align-items:end; gap:1rem; margin:1.3rem 0 .7rem; }
+.reforge-heading .muted { font-size:.72rem; }
+.reforge-heading button:disabled { cursor:not-allowed; opacity:.4; }
+.reforge-cards { display:grid; gap:.65rem; }
+.reforge-cards .editable-card { padding-left:2.8rem; }
+.reforge-number { position:absolute; top:50%; left:.8rem; width:1.35rem; height:1.35rem; display:grid; place-items:center; border:1px solid var(--accent-dim); border-radius:50%; color:var(--accent-pale); font-family:Cinzel,serif; font-size:.65rem; transform:translateY(-50%); }
+.reforge-errors { margin:.8rem 0; padding:.65rem .8rem; border:1px solid var(--accent-warm); border-radius:.5rem; color:var(--accent-pale); background:var(--surface-deep); font-size:.72rem; }
+.reforge-errors p + p { margin-top:.3rem; }
+@media (min-width:700px) { .reforge-cards .editable-card { grid-template-columns:1fr 1fr; } }
 
 /* Quick active-deck star */
 .deck-actions { position:absolute; z-index:2; top:.6rem; right:.6rem; display:flex; flex-direction:column; gap:.35rem; }
