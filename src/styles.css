@@ -201,6 +201,25 @@ main { position: relative; padding: 1.35rem 1.25rem; min-height: calc(100vh - 5.
 .reforge-number { position:absolute; top:50%; left:.8rem; width:1.35rem; height:1.35rem; display:grid; place-items:center; border:1px solid var(--accent-dim); border-radius:50%; color:var(--accent-pale); font-family:Cinzel,serif; font-size:.65rem; transform:translateY(-50%); }
 .reforge-errors { margin:.8rem 0; padding:.65rem .8rem; border:1px solid var(--accent-warm); border-radius:.5rem; color:var(--accent-pale); background:var(--surface-deep); font-size:.72rem; }
 .reforge-errors p + p { margin-top:.3rem; }
+.reforge-ai { margin:.9rem 0 1.15rem; padding:.85rem; border:1px solid var(--border); border-radius:.7rem; background:var(--surface-glass); }
+.reforge-ai-heading { display:flex; align-items:start; justify-content:space-between; gap:1rem; }
+.reforge-ai-heading small { display:block; max-width:520px; font-size:.64rem; }
+.reforge-ai-heading .text-button { flex:none; }
+.reforge-ai label { display:grid; gap:.35rem; margin:.75rem 0; color:var(--text-muted); font-size:.64rem; }
+.reforge-ai input { width:100%; border:1px solid var(--border); border-radius:.45rem; padding:.6rem; color:var(--text); background:var(--surface-deep); font:inherit; }
+.reforge-ai input:focus { outline:1px solid var(--accent-warm); border-color:var(--accent-warm); }
+.reforge-ai-actions { display:flex; align-items:center; gap:.8rem; justify-content:flex-end; }
+.reforge-ai-actions small { margin-right:auto; color:var(--text-muted); font-size:.6rem; }
+.reforge-ai-actions .primary { padding:.55rem .7rem; font-size:.64rem; }
+.reforge-ai-error { margin-top:.6rem; color:var(--accent-pale); font-size:.68rem; }
+.deepseek-dialog { width:min(560px,100%); }
+.deepseek-note { margin:.2rem 0 1rem; color:var(--text-muted); font-size:.68rem; }
+.deepseek-dialog .editor-fields { margin-bottom:.9rem; }
+.deepseek-dialog .editor-fields select { width:100%; border:1px solid var(--border); border-radius:.45rem; padding:.62rem; color:var(--text); background:var(--surface-deep); font:inherit; }
+.deepseek-check { grid-template-columns:auto 1fr; align-items:start; gap:.2rem .5rem; padding:.65rem; border:1px solid var(--border); border-radius:.5rem; background:var(--surface-deep); color:var(--text); }
+.deepseek-check input { width:1rem; height:1rem; margin-top:.15rem; padding:0; accent-color:var(--accent-warm); }
+.deepseek-check small { grid-column:2; }
+.deepseek-dialog .dialog-footer { position:static; margin:0; padding-top:.8rem; }
 @media (min-width:700px) { .reforge-cards .editable-card { grid-template-columns:1fr 1fr; } }
 
 /* Quick active-deck star */

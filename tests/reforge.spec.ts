@@ -102,6 +102,59 @@ test("opens Reforge directly when a card cracks during study", async ({ page }) 
   await expect(page.getByText("THE DECK AWAITS")).not.toBeVisible();
 });
 
+test("suggests reforge cards through DeepSeek without persisting the key in learner state", async ({ page }, testInfo) => {
+  let sentBody: { model?: string; messages?: Array<{ content?: string }> } | null = null;
+  let authorization = "";
+  await page.route("**/chat/completions", async (route) => {
+    authorization = (await route.request().allHeaders()).authorization ?? "";
+    sentBody = JSON.parse(route.request().postData() ?? "{}") as typeof sentBody;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        choices: [{
+          message: {
+            content: JSON.stringify({ cards: [
+              { front: "What is the first atomic idea?", back: "The first idea." },
+              { front: "What is the second atomic idea?", back: "The second idea." },
+            ] }),
+          },
+        }],
+      }),
+    });
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem("opus-pusillium:learner:v1", JSON.stringify({
+      version: 1, difficulty: "adventurer", experience: 0, streak: 0, lastStudyDate: null, embers: 3,
+      cards: {}, cardAdaptation: { "latin:latin-1": { strain: 3 } }, reforges: {}, decks: {}, deckEdits: {},
+      librarySort: { field: "name", direction: "asc" },
+    }));
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Decks" }).click();
+  await page.getByRole("button", { name: "Edit Latin deck" }).click();
+  await page.getByRole("button", { name: "Reforge · ♨ 3" }).click();
+  const wizard = page.getByRole("dialog", { name: /Reforge/ });
+  const sourcePrompt = await wizard.locator(".source-card h3").textContent();
+
+  await wizard.getByRole("button", { name: "Connect DeepSeek" }).click();
+  const settings = page.getByRole("dialog", { name: "DeepSeek settings" });
+  await settings.getByLabel("API key", { exact: true }).fill("sk-test-deepseek");
+  await page.screenshot({ path: testInfo.outputPath("deepseek-settings.png"), fullPage: true });
+  await settings.getByRole("button", { name: "Save settings" }).click();
+  await expect(settings).not.toBeVisible();
+
+  await wizard.getByRole("button", { name: "Suggest with DeepSeek" }).click();
+  await expect(wizard.getByLabel("Front").nth(0)).toHaveValue("What is the first atomic idea?", { timeout: 10_000 });
+  await expect(wizard.getByLabel("Back").nth(1)).toHaveValue("The second idea.");
+  await page.screenshot({ path: testInfo.outputPath("deepseek-suggestion.png"), fullPage: true });
+  expect(authorization).toBe("Bearer sk-test-deepseek");
+  expect(sentBody?.model).toBe("deepseek-chat");
+  expect(JSON.stringify(sentBody?.messages)).toContain(sourcePrompt ?? "");
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("sk-test-deepseek");
+  expect(await page.evaluate(() => sessionStorage.getItem("opus-pusillium:deepseek:key"))).toBe("sk-test-deepseek");
+});
+
 test("recovers retired sources from earlier reforge records once", async ({ page }) => {
   await page.addInitScript(() => {
     if (localStorage.getItem("opus-pusillium:learner:v1")) return;
