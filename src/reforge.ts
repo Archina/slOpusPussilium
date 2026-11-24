@@ -30,6 +30,7 @@ export function applyManualReforge(state: LearnerState, deck: Deck, source: Stud
   const errors = validateReplacements(source, draft);
   if (errors.length) throw new Error(errors[0]);
   const reforgeId = crypto.randomUUID();
+  const sourceCard: StudyCard = { id: source.id, prompt: source.prompt, answer: source.answer, sourceCardId: source.sourceCardId, reforgeId: source.reforgeId };
   const replacements = draft.map((card) => ({ ...card, prompt: card.prompt.trim(), answer: card.answer.trim(), sourceCardId: source.id, reforgeId }));
   const sourceIndex = deck.questions.findIndex((card) => card.id === source.id);
   if (sourceIndex < 0) throw new Error("The source card is no longer in this deck.");
@@ -39,6 +40,6 @@ export function applyManualReforge(state: LearnerState, deck: Deck, source: Stud
     ...state,
     embers: state.embers - REFORGE_COST,
     deckEdits: { ...state.deckEdits, [deck.id]: { name: deck.name, domain: deck.domain, symbol: deck.symbol, description: deck.description, questions } },
-    reforges: { ...state.reforges, [reforgeId]: { id: reforgeId, deckId: deck.id, sourceCard: source, replacements, cost: REFORGE_COST, createdAt: now, method: "manual" } },
+    reforges: { ...state.reforges, [reforgeId]: { id: reforgeId, deckId: deck.id, sourceCard, replacements, cost: REFORGE_COST, createdAt: now, method: "manual" } },
   };
 }

@@ -57,7 +57,9 @@ test("reforges a strained card into persistent unseen cards", async ({ page }) =
   await page.getByRole("button", { name: "Decks" }).click();
   await expect(page.getByRole("article", { name: "Latin deck" })).toContainText("1 need attention");
   await page.getByRole("button", { name: "Edit Latin deck" }).click();
-  await page.getByRole("button", { name: "♨ Reforge · 3" }).click();
+  const attention = page.getByRole("region", { name: "Cards ready to reforge" });
+  await expect(attention).toContainText("Strain 3 · ready to reforge");
+  await attention.getByRole("button", { name: "Reforge · ♨ 3" }).click();
 
   const wizard = page.getByRole("dialog", { name: /Reforge/ });
   await expect(wizard).toContainText("♨ 3 Embers");
@@ -75,6 +77,26 @@ test("reforges a strained card into persistent unseen cards", async ({ page }) =
   await expect.poll(() => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("opus-pusillium:learner:v1") ?? "{}").reforges ?? {}).length)).toBe(1);
 });
 
+test("opens Reforge directly when a card cracks during study", async ({ page }) => {
+  await page.addInitScript(() => {
+    const nativeTimeout = window.setTimeout.bind(window);
+    window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => nativeTimeout(handler, timeout && timeout > 500 ? 5 : timeout, ...args)) as typeof window.setTimeout;
+    const cardAdaptation = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`latin:latin-${index + 1}`, { strain: 2 }]));
+    localStorage.setItem("opus-pusillium:learner:v1", JSON.stringify({ version: 1, difficulty: "adventurer", experience: 0, streak: 0, lastStudyDate: null, embers: 2, cards: {}, cardAdaptation, reforges: {}, decks: {}, deckEdits: {} }));
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Begin" }).click();
+  await page.getByRole("button", { name: "Draw a card" }).click();
+  await page.getByRole("button", { name: "Flip study card" }).click();
+  await page.getByRole("button", { name: "Again" }).click();
+
+  const reforge = page.getByRole("button", { name: "Reforge now · ♨ 3" });
+  await expect(reforge).toBeVisible();
+  await reforge.click();
+  await expect(page.getByRole("dialog", { name: /Reforge/ })).toBeVisible();
+  await expect(page.getByText("THE DECK AWAITS")).not.toBeVisible();
+});
+
 test("shows the current strain as card fractures", async ({ page }) => {
   await page.addInitScript(() => {
     const cards = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`latin:latin-${index + 1}`, { intervalDays: 1, ease: 2.5, dueAt: 0, lastReviewedAt: 0, successes: 0, failures: 3 }]));
@@ -88,4 +110,5 @@ test("shows the current strain as card fractures", async ({ page }) => {
   await expect(card).toHaveClass(/strain-3/);
   await expect(card.locator(".card-cracks").first()).toBeVisible();
   await expect(card).toContainText("Ready to reforge");
+  await expect(page.getByRole("button", { name: "Reforge now · ♨ 3" })).toBeVisible();
 });

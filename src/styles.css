@@ -131,6 +131,16 @@ main { position: relative; padding: 1.35rem 1.25rem; min-height: calc(100vh - 5.
 .editable-card.is-strained { padding-bottom:3.3rem; border-color:var(--accent-dim); box-shadow:inset 0 0 20px var(--glow-soft); }
 .reforge-card-button { position:absolute; right:.7rem; bottom:.65rem; padding:.42rem .65rem; border:1px solid var(--accent-dim); border-radius:.45rem; color:var(--on-accent); background:var(--accent-gradient); font-size:.63rem; font-weight:700; }
 .reforge-card-button:disabled { color:var(--text-muted); background:var(--surface-deep); cursor:not-allowed; opacity:.7; }
+.needs-attention { margin:0 0 1.4rem; padding:1rem; border:1px solid var(--accent-warm); border-radius:.75rem; background:radial-gradient(circle at 100% 0,var(--glow-soft),var(--surface-glass) 60%); box-shadow:inset 0 0 25px var(--glow-faint); }
+.needs-attention > div:first-child .muted { max-width:620px; font-size:.72rem; }
+.attention-cards { display:grid; gap:.5rem; margin-top:.8rem; }
+.attention-cards article { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.7rem; border:1px solid var(--border); border-radius:.55rem; background:var(--surface-deep); }
+.attention-cards article div { min-width:0; }
+.attention-cards strong,.attention-cards small { display:block; }
+.attention-cards strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:"DM Sans",sans-serif; font-size:.76rem; }
+.attention-cards small { margin-top:.2rem; color:var(--accent-soft); font-size:.58rem; }
+.attention-cards button { flex:none; padding:.5rem .65rem; border:1px solid var(--accent-dim); border-radius:.4rem; color:var(--on-accent); background:var(--accent-gradient); font-size:.62rem; font-weight:700; }
+.attention-cards button:disabled { color:var(--text-muted); background:var(--surface-elevated); cursor:not-allowed; }
 .editor-limit { margin:.75rem 0; font-size:.68rem; }
 .deck-editor footer { position:sticky; z-index:3; bottom:-1.2rem; display:flex; justify-content:flex-end; gap:.8rem; margin-top:1rem; padding:1rem 0; background:var(--bg-raised); }
 @media (min-width:700px) { .identity-fields { grid-template-columns:1fr 1fr; }.wide-field { grid-column:1/-1; }.symbol-picker { grid-template-columns:repeat(6,1fr); }.editable-card { grid-template-columns:1fr 1fr; }.deck-open { display:block; }.deck-open .sigil { margin-bottom:1rem; } }
@@ -158,6 +168,14 @@ main { position: relative; padding: 1.35rem 1.25rem; min-height: calc(100vh - 5.
 .bonus-slider small { color:var(--text-muted); text-align:center; }
 .xp-meter { height:7px; box-shadow:0 0 14px var(--glow-soft); }
 .embers { color:var(--accent-warm); white-space:nowrap; font-size:.72rem; text-shadow:0 0 10px var(--glow-soft); }
+.reforge-notice { width:min(100%,620px); display:flex; align-items:center; justify-content:space-between; gap:1rem; margin:.25rem auto .65rem; padding:.7rem .8rem; border:1px solid var(--accent-warm); border-radius:.65rem; background:linear-gradient(100deg,var(--surface-deep),var(--surface-highlight)); box-shadow:0 0 20px var(--glow-soft); }
+.reforge-notice div { min-width:0; }
+.reforge-notice strong,.reforge-notice small { display:block; }
+.reforge-notice strong { color:var(--text-bright); font-size:.77rem; }
+.reforge-notice small { max-width:330px; margin-top:.15rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.6rem; }
+.reforge-notice button { flex:none; padding:.55rem .7rem; border-radius:.45rem; color:var(--on-accent); background:var(--accent-gradient); font-size:.64rem; font-weight:700; }
+.reforge-notice button:disabled { color:var(--text-muted); background:var(--surface-elevated); cursor:not-allowed; }
+@media (max-width:520px) { .reforge-notice { align-items:stretch; flex-direction:column; }.reforge-notice button { width:100%; }.attention-cards article { align-items:stretch; flex-direction:column; }.attention-cards button { width:100%; } }
 
 /* Card Reforge workshop */
 .reforge-overlay { z-index:30; }
