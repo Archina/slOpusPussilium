@@ -72,13 +72,12 @@ test("reforges a strained card into persistent unseen cards", async ({ page }) =
 
   await page.getByRole("button", { name: "Edit Latin deck" }).click();
   await expect(page.getByRole("heading", { name: /1 retired/ })).toBeVisible();
-  const visibleCards = page.locator(".editable-cards .editable-card");
+  const visibleCards = page.locator(".editor-card-preview");
   await expect(visibleCards.last()).toHaveClass(/is-retired/);
   await expect(visibleCards.last()).toContainText(sourcePrompt ?? "");
   await expect(visibleCards.last()).toHaveCSS("filter", "grayscale(1)");
   await page.getByPlaceholder("Search prompts and answers").fill("smaller idea");
-  await expect(page.getByLabel("Front")).toHaveCount(2);
-  await expect(page.getByText("♨ Reforge · 3")).toHaveCount(0);
+  await expect(page.locator(".editor-card-preview")).toHaveCount(2);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("opus-pusillium:learner:v1") ?? "{}").embers)).toBe(0);
   await expect.poll(() => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("opus-pusillium:learner:v1") ?? "{}").reforges ?? {}).length)).toBe(1);
 });
@@ -134,7 +133,7 @@ test("recovers retired sources from earlier reforge records once", async ({ page
   await page.goto("/");
   await page.getByRole("button", { name: "Decks" }).click();
   await page.getByRole("button", { name: "Edit Latin deck" }).click();
-  const retired = page.locator(".editable-card.is-retired");
+  const retired = page.locator(".editor-card-preview.is-retired");
   await expect(retired).toHaveCount(1);
   await expect(retired).toContainText("What is the old broad Latin card?");
   await expect(retired).toHaveCSS("filter", "grayscale(1)");
@@ -143,7 +142,7 @@ test("recovers retired sources from earlier reforge records once", async ({ page
   await page.reload();
   await page.getByRole("button", { name: "Decks" }).click();
   await page.getByRole("button", { name: "Edit Latin deck" }).click();
-  await expect(page.locator(".editable-card.is-retired")).toHaveCount(1);
+  await expect(page.locator(".editor-card-preview.is-retired")).toHaveCount(1);
 });
 
 test("shows the current strain as card fractures", async ({ page }) => {

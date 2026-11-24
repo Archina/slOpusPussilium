@@ -2,8 +2,9 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { decks } from "./data/decks";
 import { CardBackArtwork } from "./CardBackArtwork";
 import { CardCracks } from "./CardCracks";
+import { DeckEditorView } from "./DeckEditorView";
 import { ReforgeWizard } from "./ReforgeWizard";
-import { Sigil, symbolCatalog } from "./Sigil";
+import { Sigil } from "./Sigil";
 import { buildSession, cardKey, dueCount, experienceForReview, mastery, MOMENTUM_COST, rankForFailures, reviewCard } from "./scheduler";
 import { applyManualReforge, REFORGE_COST, REFORGE_STRAIN, strainAfterReview } from "./reforge";
 import { todayKey, useLearnerState } from "./storage";
@@ -62,35 +63,8 @@ function Home({ state, deckList, start }: { state: LearnerState; deckList: Deck[
   </main>;
 }
 
-function DeckEditor({ deck, state, save, close, reforge }: { deck: Deck; state: LearnerState; save: (edit: DeckEdit) => void; close: () => void; reforge: (card: StudyCard) => void }) {
-  const [draft, setDraft] = useState<DeckEdit>({ name: deck.name, domain: deck.domain, symbol: deck.symbol, description: deck.description, questions: deck.questions.map((card) => ({ ...card })) });
-  const [query, setQuery] = useState("");
-  const [page, setPage] = useState(0);
-  const allCards = draft.questions ?? [];
-  const activeCount = allCards.filter((card) => !card.retiredAt).length;
-  const retiredCount = allCards.length - activeCount;
-  const strainedCards = allCards.filter((card) => !card.retiredAt && (state.cardAdaptation[cardKey(deck.id, card.id)]?.strain ?? 0) >= REFORGE_STRAIN);
-  const matches = [...allCards].sort((left, right) => Number(Boolean(left.retiredAt)) - Number(Boolean(right.retiredAt))).filter((card) => `${card.prompt} ${card.answer}`.toLowerCase().includes(query.toLowerCase()));
-  const pageCount = Math.max(1, Math.ceil(matches.length / 50));
-  const currentPage = Math.min(page, pageCount - 1);
-  const visibleCards = matches.slice(currentPage * 50, currentPage * 50 + 50);
-  const updateCard = (id: string, field: "prompt" | "answer", value: string) => setDraft((current) => ({ ...current, questions: (current.questions ?? []).map((card) => card.id === id ? { ...card, [field]: value } : card) }));
-  const removeCard = (id: string) => setDraft((current) => ({ ...current, questions: (current.questions ?? []).filter((card) => card.id !== id) }));
-  const addCard = () => { setPage(0); setDraft((current) => ({ ...current, questions: [{ id: `custom-${crypto.randomUUID()}`, prompt: "New question", answer: "New answer" }, ...(current.questions ?? [])] })); };
-  return <div className="editor-overlay" role="presentation"><section className="deck-editor" role="dialog" aria-modal="true" aria-label={`Edit ${deck.name} deck`}><header><div><p className="eyebrow">DECK WORKSHOP</p><h2>Edit deck</h2></div><button className="icon-button" onClick={close} aria-label="Close editor">×</button></header>
-    <div className="identity-fields"><label>Name<input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label><label>Domain<input value={draft.domain} onChange={(event) => setDraft({ ...draft, domain: event.target.value })} /></label><label className="wide-field">Description<textarea rows={2} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label></div>
-    <div><p className="eyebrow">DOMAIN SIGIL</p><div className="symbol-picker">{symbolCatalog.map((entry) => <button className={draft.symbol === entry.id ? "selected" : ""} onClick={() => setDraft({ ...draft, symbol: entry.id, domain: entry.name })} key={entry.id} title={entry.name}><Sigil symbol={entry.id} /><small>{entry.name}</small></button>)}</div></div>
-    {strainedCards.length > 0 && <section className="needs-attention" aria-labelledby="needs-attention-title"><div><p className="eyebrow">NEEDS ATTENTION</p><h3 id="needs-attention-title">Cards ready to reforge</h3><p className="muted">These cards have repeatedly resisted recall. Splitting them may make each idea easier to learn.</p></div><div className="attention-cards">{strainedCards.map((card) => { const strain = state.cardAdaptation[cardKey(deck.id, card.id)]?.strain ?? 0; return <article key={card.id}><div><strong>{card.prompt}</strong><small>Strain {strain} · ready to reforge</small></div><button disabled={state.embers < REFORGE_COST} onClick={() => reforge(card)}>{state.embers >= REFORGE_COST ? `Reforge · ♨ ${REFORGE_COST}` : `Needs ♨ ${REFORGE_COST}`}</button></article>; })}</div></section>}
-    <div className="card-editor-heading"><div><p className="eyebrow">LEARNING CARDS</p><h3>{activeCount} cards{retiredCount > 0 ? ` · ${retiredCount} retired` : ""}</h3></div><button className="text-button" onClick={addCard}>+ Add card</button></div>
-    <input className="card-search" type="search" placeholder="Search prompts and answers" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} />
-    <div className="editable-cards">{visibleCards.map((card) => { const retired = Boolean(card.retiredAt); const strain = state.cardAdaptation[cardKey(deck.id, card.id)]?.strain ?? 0; return <article className={`editable-card ${retired ? "is-retired" : ""} ${!retired && strain >= REFORGE_STRAIN ? "is-strained" : ""}`} key={card.id}><label>Front<textarea rows={2} value={card.prompt} onChange={(event) => updateCard(card.id, "prompt", event.target.value)} /></label><label>Back<textarea rows={2} value={card.answer} onChange={(event) => updateCard(card.id, "answer", event.target.value)} /></label>{retired ? <span className="retired-badge">Retired · reforged</span> : strain >= REFORGE_STRAIN && <button className="reforge-card-button" disabled={state.embers < REFORGE_COST} onClick={() => reforge(card)}>{state.embers >= REFORGE_COST ? `♨ Reforge · ${REFORGE_COST}` : `♨ Needs ${REFORGE_COST} Embers`}</button>}<button className="remove-card" onClick={() => removeCard(card.id)} aria-label={`Remove ${card.prompt}`}>×</button></article>; })}</div>
-    {matches.length === 0 ? <p className="muted editor-limit">No cards match “{query}”.</p> : pageCount > 1 && <nav className="editor-pagination" aria-label="Card pages"><button onClick={() => setPage(currentPage - 1)} disabled={currentPage === 0} aria-label="Previous card page">←</button><span>Page {currentPage + 1} of {pageCount} · {matches.length} cards</span><button onClick={() => setPage(currentPage + 1)} disabled={currentPage === pageCount - 1} aria-label="Next card page">→</button></nav>}
-    <footer><button className="text-button" onClick={close}>Cancel</button><button className="primary" onClick={() => save(draft)}>Save deck</button></footer>
-  </section></div>;
-}
 
-function Decks({ state, deckList, open, saveEdit, openReforge, toggleActive, setSort }: { state: LearnerState; deckList: Deck[]; open: (deck: Deck) => void; saveEdit: (deck: Deck, edit: DeckEdit) => void; openReforge: (deck: Deck, source: StudyCard) => void; toggleActive: (deck: Deck) => void; setSort: (sort: LibrarySort) => void }) {
-  const [editing, setEditing] = useState<Deck | null>(null);
+function Decks({ state, deckList, open, openEditor, toggleActive, setSort }: { state: LearnerState; deckList: Deck[]; open: (deck: Deck) => void; openEditor: (deck: Deck) => void; toggleActive: (deck: Deck) => void; setSort: (sort: LibrarySort) => void }) {
   const sortedDecks = [...deckList].sort((left, right) => {
     const activeOrder = Number(deckSettings(state, right).active) - Number(deckSettings(state, left).active);
     if (activeOrder) return activeOrder;
@@ -100,8 +74,7 @@ function Decks({ state, deckList, open, saveEdit, openReforge, toggleActive, set
   });
   return <main className="screen"><header><div className="title"><p className="eyebrow">THE LIBRARY</p><h2>Your decks</h2></div></header>
     <div className="library-sort"><span>Active first</span><label>Sort by<select aria-label="Sort decks by" value={state.librarySort.field} onChange={(event) => setSort({ ...state.librarySort, field: event.target.value as LibrarySort["field"] })}><option value="name">Name</option><option value="size">Deck size</option></select></label><button onClick={() => setSort({ ...state.librarySort, direction: state.librarySort.direction === "asc" ? "desc" : "asc" })} aria-label="Reverse deck sorting">{state.librarySort.field === "name" ? state.librarySort.direction === "asc" ? "A → Z" : "Z → A" : state.librarySort.direction === "asc" ? "Small → Large" : "Large → Small"}</button></div>
-    <div className="deck-list deck-box-grid">{sortedDecks.map((deck) => { const progress = mastery(deck, state); const settings = deckSettings(state, deck); const strained = deck.questions.filter((card) => !card.retiredAt && (state.cardAdaptation[cardKey(deck.id, card.id)]?.strain ?? 0) >= REFORGE_STRAIN).length; return <article className={`deck-card deck-box-tile ${settings.active ? "is-active" : ""}`} aria-label={`${deck.name} deck`} key={deck.id}><Suspense fallback={<div className="deck-box-fallback"><Sigil symbol={deck.symbol} /></div>}><DeckBox3D deck={deck} active={settings.active} onStudy={() => open(deck)} /></Suspense>{settings.active && <span className="deck-active-status">Active · {settings.sessionsCompleted}/2</span>}<div className="deck-actions"><button className="deck-active-button" onClick={() => toggleActive(deck)} aria-label={`${settings.active ? "Deactivate" : "Activate"} ${deck.name} deck`} aria-pressed={settings.active}>{settings.active ? "★" : "☆"}</button><button className="deck-edit-button" onClick={() => setEditing(deck)} aria-label={`Edit ${deck.name} deck`}>✎</button></div><div className="deck-progress-overlay"><div><small>{progress}% mastered · {dueCount(deck, state)} ready{strained > 0 ? ` · ${strained} need attention` : ""}</small><div className="progress"><span style={{ width: `${progress}%` }} /></div></div></div></article>; })}</div>
-    {editing && <DeckEditor deck={editing} state={state} close={() => setEditing(null)} reforge={(source) => { setEditing(null); openReforge(editing, source); }} save={(edit) => { saveEdit(editing, edit); setEditing(null); }} />}
+    <div className="deck-list deck-box-grid">{sortedDecks.map((deck) => { const progress = mastery(deck, state); const settings = deckSettings(state, deck); const strained = deck.questions.filter((card) => !card.retiredAt && (state.cardAdaptation[cardKey(deck.id, card.id)]?.strain ?? 0) >= REFORGE_STRAIN).length; return <article className={`deck-card deck-box-tile ${settings.active ? "is-active" : ""}`} aria-label={`${deck.name} deck`} key={deck.id}><Suspense fallback={<div className="deck-box-fallback"><Sigil symbol={deck.symbol} /></div>}><DeckBox3D deck={deck} active={settings.active} onStudy={() => open(deck)} /></Suspense>{settings.active && <span className="deck-active-status">Active · {settings.sessionsCompleted}/2</span>}<div className="deck-actions"><button className="deck-active-button" onClick={() => toggleActive(deck)} aria-label={`${settings.active ? "Deactivate" : "Activate"} ${deck.name} deck`} aria-pressed={settings.active}>{settings.active ? "★" : "☆"}</button><button className="deck-edit-button" onClick={() => openEditor(deck)} aria-label={`Edit ${deck.name} deck`}>✎</button></div><div className="deck-progress-overlay"><div><small>{progress}% mastered · {dueCount(deck, state)} ready{strained > 0 ? ` · ${strained} need attention` : ""}</small><div className="progress"><span style={{ width: `${progress}%` }} /></div></div></div></article>; })}</div>
   </main>;
 }
 
@@ -219,6 +192,7 @@ export default function App() {
     return edit ? { ...deck, ...edit, questions: edit.questions ?? deck.questions } : deck;
   });
   const [study, setStudy] = useState<{ deck: Deck; cards: SessionCard[]; bonusCards: SessionCard[] } | null>(null);
+  const [editing, setEditing] = useState<Deck | null>(null);
   const [reforging, setReforging] = useState<{ deck: Deck; source: StudyCard } | null>(null);
   useEffect(() => setState((current) => {
     if (current.retiredSourceMigration) return current;
@@ -266,7 +240,8 @@ export default function App() {
   const saveDeckEdit = (deck: Deck, edit: DeckEdit) => setState((current) => ({ ...current, deckEdits: { ...current.deckEdits, [deck.id]: edit } }));
   const reforgeCard = (deck: Deck, source: StudyCard, replacements: StudyCard[]) => setState((current) => applyManualReforge(current, deck, source, replacements));
   const openReforge = (deck: Deck, source: StudyCard) => { setStudy(null); setPage("decks"); setReforging({ deck, source }); };
+  const openEditor = (deck: Deck) => setEditing(deck);
   const setLibrarySort = (librarySort: LibrarySort) => setState((current) => ({ ...current, librarySort }));
-  const body = study ? <Study deck={study.deck} sessionCards={study.cards} bonusCards={study.bonusCards} difficulty={state.difficulty} embers={state.embers} close={() => { setStudy(null); setPage("decks"); }} onReview={(card, rating, reduced) => recordReview(study.deck, card, rating, reduced)} onReforge={(card) => openReforge(study.deck, card)} onSessionComplete={() => completeSession(study.deck)} /> : page === "home" ? <Home state={state} deckList={deckList} start={startNext} /> : page === "decks" ? <Decks state={state} deckList={deckList} open={startDeck} saveEdit={saveDeckEdit} openReforge={openReforge} toggleActive={toggleDeck} setSort={setLibrarySort} /> : page === "quests" ? <Quests experience={state.experience} /> : <Profile state={state} setDifficulty={setDifficulty} />;
-  return <div className="app-shell">{body}{reforging && <ReforgeWizard deck={reforging.deck} source={reforging.source} embers={state.embers} close={() => setReforging(null)} commit={(cards) => { reforgeCard(reforging.deck, reforging.source, cards); setReforging(null); }} />}{!study && <Nav page={page} setPage={setPage} />}</div>;
+  const body = study ? <Study deck={study.deck} sessionCards={study.cards} bonusCards={study.bonusCards} difficulty={state.difficulty} embers={state.embers} close={() => { setStudy(null); setPage("decks"); }} onReview={(card, rating, reduced) => recordReview(study.deck, card, rating, reduced)} onReforge={(card) => openReforge(study.deck, card)} onSessionComplete={() => completeSession(study.deck)} /> : editing ? <DeckEditorView deck={editing} state={state} close={() => setEditing(null)} save={(edit) => { saveDeckEdit(editing, edit); setEditing(null); }} reforge={(source) => { setEditing(null); openReforge(editing, source); }} /> : page === "home" ? <Home state={state} deckList={deckList} start={startNext} /> : page === "decks" ? <Decks state={state} deckList={deckList} open={startDeck} openEditor={openEditor} toggleActive={toggleDeck} setSort={setLibrarySort} /> : page === "quests" ? <Quests experience={state.experience} /> : <Profile state={state} setDifficulty={setDifficulty} />;
+  return <div className={`app-shell ${editing ? "is-editing" : ""}`}>{body}{reforging && <ReforgeWizard deck={reforging.deck} source={reforging.source} embers={state.embers} close={() => setReforging(null)} commit={(cards) => { reforgeCard(reforging.deck, reforging.source, cards); setReforging(null); }} />}{!study && !editing && <Nav page={page} setPage={setPage} />}</div>;
 }
