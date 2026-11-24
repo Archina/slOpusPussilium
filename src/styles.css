@@ -145,6 +145,11 @@ main { position: relative; padding: 1.35rem 1.25rem; min-height: calc(100vh - 5.
 .attention-cards button { flex:none; padding:.5rem .65rem; border:1px solid var(--accent-dim); border-radius:.4rem; color:var(--on-accent); background:var(--accent-gradient); font-size:.62rem; font-weight:700; }
 .attention-cards button:disabled { color:var(--text-muted); background:var(--surface-elevated); cursor:not-allowed; }
 .editor-limit { margin:.75rem 0; font-size:.68rem; }
+.editor-pagination { display:flex; align-items:center; justify-content:center; gap:.8rem; margin:.85rem 0; color:var(--text-muted); font-size:.66rem; }
+.editor-pagination span { min-width:9.5rem; text-align:center; }
+.editor-pagination button { width:2rem; height:2rem; border:1px solid var(--border); border-radius:.4rem; color:var(--accent-soft); background:var(--surface-deep); }
+.editor-pagination button:hover:not(:disabled) { border-color:var(--accent-warm); }
+.editor-pagination button:disabled { cursor:not-allowed; opacity:.35; }
 .deck-editor footer { position:sticky; z-index:3; bottom:-1.2rem; display:flex; justify-content:flex-end; gap:.8rem; margin-top:1rem; padding:1rem 0; background:var(--bg-raised); }
 @media (min-width:700px) { .identity-fields { grid-template-columns:1fr 1fr; }.wide-field { grid-column:1/-1; }.symbol-picker { grid-template-columns:repeat(6,1fr); }.editable-card { grid-template-columns:1fr 1fr; }.deck-open { display:block; }.deck-open .sigil { margin-bottom:1rem; } }
 

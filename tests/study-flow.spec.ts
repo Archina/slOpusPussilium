@@ -156,6 +156,30 @@ test("edits deck identity, sigil, and cards locally", async ({ page }, testInfo)
   await expect(page.getByRole("img", { name: "Engineering sigil" }).first()).toBeVisible();
 });
 
+test("paginates large decks in the editor", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Decks" }).click();
+  await page.getByRole("button", { name: "Edit Norwegian deck" }).click();
+  const editor = page.getByRole("dialog", { name: "Edit Norwegian deck" });
+  const pages = editor.getByRole("navigation", { name: "Card pages" });
+  const previous = pages.getByRole("button", { name: "Previous card page" });
+  const next = pages.getByRole("button", { name: "Next card page" });
+
+  await expect(pages).toContainText("Page 1 of 10");
+  await expect(previous).toBeDisabled();
+  await next.click();
+  await expect(pages).toContainText("Page 2 of 10");
+  await expect(previous).toBeEnabled();
+  for (let index = 0; index < 8; index += 1) await next.click();
+  await expect(pages).toContainText("Page 10 of 10");
+  await expect(next).toBeDisabled();
+
+  await editor.getByPlaceholder("Search prompts and answers").fill("no-such-norwegian-card");
+  await expect(editor.getByText(/No cards match/)).toBeVisible();
+  await editor.getByPlaceholder("Search prompts and answers").fill("");
+  await expect(pages).toContainText("Page 1 of 10");
+});
+
 test("renders upgraded due cards and persists weighted XP", async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     const cards = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`latin:latin-${index + 1}`, { intervalDays: 1, ease: 2.5, dueAt: 0, lastReviewedAt: 0, successes: 0, failures: 9 }]));
