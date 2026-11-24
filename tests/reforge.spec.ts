@@ -63,6 +63,7 @@ test("reforges a strained card into persistent unseen cards", async ({ page }) =
 
   const wizard = page.getByRole("dialog", { name: /Reforge/ });
   await expect(wizard).toContainText("♨ 3 Embers");
+  const sourcePrompt = await wizard.locator(".source-card h3").textContent();
   await wizard.getByLabel("Front").nth(0).fill("What is the first smaller idea?");
   await wizard.getByLabel("Back").nth(0).fill("The first idea.");
   await wizard.getByLabel("Front").nth(1).fill("What is the second smaller idea?");
@@ -70,6 +71,11 @@ test("reforges a strained card into persistent unseen cards", async ({ page }) =
   await wizard.getByRole("button", { name: "Spend 3 Embers · Reforge into 2 cards" }).click();
 
   await page.getByRole("button", { name: "Edit Latin deck" }).click();
+  await expect(page.getByRole("heading", { name: /1 retired/ })).toBeVisible();
+  const visibleCards = page.locator(".editable-cards .editable-card");
+  await expect(visibleCards.last()).toHaveClass(/is-retired/);
+  await expect(visibleCards.last()).toContainText(sourcePrompt ?? "");
+  await expect(visibleCards.last()).toHaveCSS("filter", "grayscale(1)");
   await page.getByPlaceholder("Search prompts and answers").fill("smaller idea");
   await expect(page.getByLabel("Front")).toHaveCount(2);
   await expect(page.getByText("♨ Reforge · 3")).toHaveCount(0);
@@ -95,6 +101,49 @@ test("opens Reforge directly when a card cracks during study", async ({ page }) 
   await reforge.click();
   await expect(page.getByRole("dialog", { name: /Reforge/ })).toBeVisible();
   await expect(page.getByText("THE DECK AWAITS")).not.toBeVisible();
+});
+
+test("recovers retired sources from earlier reforge records once", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("opus-pusillium:learner:v1")) return;
+    localStorage.setItem("opus-pusillium:learner:v1", JSON.stringify({
+      version: 1,
+      difficulty: "adventurer",
+      experience: 0,
+      streak: 0,
+      lastStudyDate: null,
+      embers: 0,
+      cards: {},
+      cardAdaptation: {},
+      reforges: {
+        legacy: {
+          id: "legacy",
+          deckId: "latin",
+          sourceCard: { id: "latin-1", prompt: "What is the old broad Latin card?", answer: "An old answer." },
+          replacements: [{ id: "replacement", prompt: "Smaller question?", answer: "Smaller answer." }],
+          cost: 3,
+          createdAt: 1,
+          method: "manual",
+        },
+      },
+      decks: {},
+      deckEdits: {},
+      librarySort: { field: "name", direction: "asc" },
+    }));
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Decks" }).click();
+  await page.getByRole("button", { name: "Edit Latin deck" }).click();
+  const retired = page.locator(".editable-card.is-retired");
+  await expect(retired).toHaveCount(1);
+  await expect(retired).toContainText("What is the old broad Latin card?");
+  await expect(retired).toHaveCSS("filter", "grayscale(1)");
+  await expect(page.getByRole("heading", { name: /1 retired/ })).toBeVisible();
+
+  await page.reload();
+  await page.getByRole("button", { name: "Decks" }).click();
+  await page.getByRole("button", { name: "Edit Latin deck" }).click();
+  await expect(page.locator(".editable-card.is-retired")).toHaveCount(1);
 });
 
 test("shows the current strain as card fractures", async ({ page }) => {

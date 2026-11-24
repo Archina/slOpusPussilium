@@ -25,6 +25,7 @@ export function validateReplacements(source: StudyCard, replacements: StudyCard[
 
 export function applyManualReforge(state: LearnerState, deck: Deck, source: StudyCard, draft: StudyCard[], now = Date.now()): LearnerState {
   const key = cardKey(deck.id, source.id);
+  if (source.retiredAt) throw new Error("This card is already retired.");
   if ((state.cardAdaptation[key]?.strain ?? 0) < REFORGE_STRAIN) throw new Error("This card is not ready to reforge.");
   if (state.embers < REFORGE_COST) throw new Error("Not enough Embers.");
   const errors = validateReplacements(source, draft);
@@ -36,6 +37,7 @@ export function applyManualReforge(state: LearnerState, deck: Deck, source: Stud
   if (sourceIndex < 0) throw new Error("The source card is no longer in this deck.");
   const questions = [...deck.questions];
   questions.splice(sourceIndex, 1, ...replacements);
+  questions.push({ ...source, retiredAt: now });
   return {
     ...state,
     embers: state.embers - REFORGE_COST,

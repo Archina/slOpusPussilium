@@ -129,6 +129,9 @@ main { position: relative; padding: 1.35rem 1.25rem; min-height: calc(100vh - 5.
 .remove-card { position:absolute; top:.6rem; right:.6rem; width:1.7rem; height:1.7rem; border-radius:50%; color:var(--accent-soft); background:var(--surface-elevated); }
 .remove-card:disabled { cursor:not-allowed; opacity:.35; }
 .editable-card.is-strained { padding-bottom:3.3rem; border-color:var(--accent-dim); box-shadow:inset 0 0 20px var(--glow-soft); }
+.editable-card.is-retired { border-style:dashed; border-color:var(--border); background:var(--surface-deep); filter:grayscale(1); opacity:.62; }
+.editable-card.is-retired:focus-within { opacity:.9; }
+.retired-badge { position:absolute; right:.7rem; bottom:.65rem; color:var(--text-muted); font-size:.56rem; letter-spacing:.08em; text-transform:uppercase; }
 .reforge-card-button { position:absolute; right:.7rem; bottom:.65rem; padding:.42rem .65rem; border:1px solid var(--accent-dim); border-radius:.45rem; color:var(--on-accent); background:var(--accent-gradient); font-size:.63rem; font-weight:700; }
 .reforge-card-button:disabled { color:var(--text-muted); background:var(--surface-deep); cursor:not-allowed; opacity:.7; }
 .needs-attention { margin:0 0 1.4rem; padding:1rem; border:1px solid var(--accent-warm); border-radius:.75rem; background:radial-gradient(circle at 100% 0,var(--glow-soft),var(--surface-glass) 60%); box-shadow:inset 0 0 25px var(--glow-faint); }

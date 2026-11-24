@@ -36,7 +36,7 @@ export function experienceForReview(rating: Rating, rank: 0 | 1 | 2 | 3, reduced
 
 export function buildSession(deck: Deck, state: LearnerState, limit = 10): SessionCard[] {
   const now = Date.now();
-  const shuffled = [...deck.questions];
+  const shuffled = deck.questions.filter((card) => !card.retiredAt);
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
     const swapIndex = Math.floor(Math.random() * (index + 1));
     [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
@@ -68,13 +68,14 @@ export function buildSession(deck: Deck, state: LearnerState, limit = 10): Sessi
 }
 
 export function mastery(deck: Deck, state: LearnerState) {
-  const learned = deck.questions.filter((card) => (state.cards[cardKey(deck.id, card.id)]?.successes ?? 0) > 0).length;
-  return Math.round(learned / deck.questions.length * 100);
+  const active = deck.questions.filter((card) => !card.retiredAt);
+  const learned = active.filter((card) => (state.cards[cardKey(deck.id, card.id)]?.successes ?? 0) > 0).length;
+  return active.length === 0 ? 0 : Math.round(learned / active.length * 100);
 }
 
 export function dueCount(deck: Deck, state: LearnerState) {
   const now = Date.now();
-  return deck.questions.filter((card) => {
+  return deck.questions.filter((card) => !card.retiredAt).filter((card) => {
     const progress = state.cards[cardKey(deck.id, card.id)];
     return !progress || progress.dueAt <= now;
   }).length;

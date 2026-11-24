@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { decks } from "./data/decks";
 import { CardBackArtwork } from "./CardBackArtwork";
 import { CardCracks } from "./CardCracks";
@@ -65,8 +65,11 @@ function Home({ state, deckList, start }: { state: LearnerState; deckList: Deck[
 function DeckEditor({ deck, state, save, close, reforge }: { deck: Deck; state: LearnerState; save: (edit: DeckEdit) => void; close: () => void; reforge: (card: StudyCard) => void }) {
   const [draft, setDraft] = useState<DeckEdit>({ name: deck.name, domain: deck.domain, symbol: deck.symbol, description: deck.description, questions: deck.questions.map((card) => ({ ...card })) });
   const [query, setQuery] = useState("");
-  const strainedCards = (draft.questions ?? []).filter((card) => (state.cardAdaptation[cardKey(deck.id, card.id)]?.strain ?? 0) >= REFORGE_STRAIN);
-  const visibleCards = (draft.questions ?? []).filter((card) => `${card.prompt} ${card.answer}`.toLowerCase().includes(query.toLowerCase())).slice(0, 50);
+  const allCards = draft.questions ?? [];
+  const activeCount = allCards.filter((card) => !card.retiredAt).length;
+  const retiredCount = allCards.length - activeCount;
+  const strainedCards = allCards.filter((card) => !card.retiredAt && (state.cardAdaptation[cardKey(deck.id, card.id)]?.strain ?? 0) >= REFORGE_STRAIN);
+  const visibleCards = [...allCards].sort((left, right) => Number(Boolean(left.retiredAt)) - Number(Boolean(right.retiredAt))).filter((card) => `${card.prompt} ${card.answer}`.toLowerCase().includes(query.toLowerCase())).slice(0, 50);
   const updateCard = (id: string, field: "prompt" | "answer", value: string) => setDraft((current) => ({ ...current, questions: (current.questions ?? []).map((card) => card.id === id ? { ...card, [field]: value } : card) }));
   const removeCard = (id: string) => setDraft((current) => ({ ...current, questions: (current.questions ?? []).filter((card) => card.id !== id) }));
   const addCard = () => setDraft((current) => ({ ...current, questions: [{ id: `custom-${crypto.randomUUID()}`, prompt: "New question", answer: "New answer" }, ...(current.questions ?? [])] }));
@@ -74,9 +77,9 @@ function DeckEditor({ deck, state, save, close, reforge }: { deck: Deck; state: 
     <div className="identity-fields"><label>Name<input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label><label>Domain<input value={draft.domain} onChange={(event) => setDraft({ ...draft, domain: event.target.value })} /></label><label className="wide-field">Description<textarea rows={2} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label></div>
     <div><p className="eyebrow">DOMAIN SIGIL</p><div className="symbol-picker">{symbolCatalog.map((entry) => <button className={draft.symbol === entry.id ? "selected" : ""} onClick={() => setDraft({ ...draft, symbol: entry.id, domain: entry.name })} key={entry.id} title={entry.name}><Sigil symbol={entry.id} /><small>{entry.name}</small></button>)}</div></div>
     {strainedCards.length > 0 && <section className="needs-attention" aria-labelledby="needs-attention-title"><div><p className="eyebrow">NEEDS ATTENTION</p><h3 id="needs-attention-title">Cards ready to reforge</h3><p className="muted">These cards have repeatedly resisted recall. Splitting them may make each idea easier to learn.</p></div><div className="attention-cards">{strainedCards.map((card) => { const strain = state.cardAdaptation[cardKey(deck.id, card.id)]?.strain ?? 0; return <article key={card.id}><div><strong>{card.prompt}</strong><small>Strain {strain} · ready to reforge</small></div><button disabled={state.embers < REFORGE_COST} onClick={() => reforge(card)}>{state.embers >= REFORGE_COST ? `Reforge · ♨ ${REFORGE_COST}` : `Needs ♨ ${REFORGE_COST}`}</button></article>; })}</div></section>}
-    <div className="card-editor-heading"><div><p className="eyebrow">LEARNING CARDS</p><h3>{draft.questions?.length ?? 0} cards</h3></div><button className="text-button" onClick={addCard}>+ Add card</button></div>
+    <div className="card-editor-heading"><div><p className="eyebrow">LEARNING CARDS</p><h3>{activeCount} cards{retiredCount > 0 ? ` · ${retiredCount} retired` : ""}</h3></div><button className="text-button" onClick={addCard}>+ Add card</button></div>
     <input className="card-search" type="search" placeholder="Search prompts and answers" value={query} onChange={(event) => setQuery(event.target.value)} />
-    <div className="editable-cards">{visibleCards.map((card) => { const strain = state.cardAdaptation[cardKey(deck.id, card.id)]?.strain ?? 0; return <article className={`editable-card ${strain >= REFORGE_STRAIN ? "is-strained" : ""}`} key={card.id}><label>Front<textarea rows={2} value={card.prompt} onChange={(event) => updateCard(card.id, "prompt", event.target.value)} /></label><label>Back<textarea rows={2} value={card.answer} onChange={(event) => updateCard(card.id, "answer", event.target.value)} /></label>{strain >= REFORGE_STRAIN && <button className="reforge-card-button" disabled={state.embers < REFORGE_COST} onClick={() => reforge(card)}>{state.embers >= REFORGE_COST ? `♨ Reforge · ${REFORGE_COST}` : `♨ Needs ${REFORGE_COST} Embers`}</button>}<button className="remove-card" onClick={() => removeCard(card.id)} aria-label={`Remove ${card.prompt}`}>×</button></article>; })}</div>
+    <div className="editable-cards">{visibleCards.map((card) => { const retired = Boolean(card.retiredAt); const strain = state.cardAdaptation[cardKey(deck.id, card.id)]?.strain ?? 0; return <article className={`editable-card ${retired ? "is-retired" : ""} ${!retired && strain >= REFORGE_STRAIN ? "is-strained" : ""}`} key={card.id}><label>Front<textarea rows={2} value={card.prompt} onChange={(event) => updateCard(card.id, "prompt", event.target.value)} /></label><label>Back<textarea rows={2} value={card.answer} onChange={(event) => updateCard(card.id, "answer", event.target.value)} /></label>{retired ? <span className="retired-badge">Retired · reforged</span> : strain >= REFORGE_STRAIN && <button className="reforge-card-button" disabled={state.embers < REFORGE_COST} onClick={() => reforge(card)}>{state.embers >= REFORGE_COST ? `♨ Reforge · ${REFORGE_COST}` : `♨ Needs ${REFORGE_COST} Embers`}</button>}<button className="remove-card" onClick={() => removeCard(card.id)} aria-label={`Remove ${card.prompt}`}>×</button></article>; })}</div>
     {(draft.questions?.length ?? 0) > visibleCards.length && <p className="muted editor-limit">Showing the first 50 matches. Search to find another card.</p>}
     <footer><button className="text-button" onClick={close}>Cancel</button><button className="primary" onClick={() => save(draft)}>Save deck</button></footer>
   </section></div>;
@@ -87,12 +90,13 @@ function Decks({ state, deckList, open, saveEdit, openReforge, toggleActive, set
   const sortedDecks = [...deckList].sort((left, right) => {
     const activeOrder = Number(deckSettings(state, right).active) - Number(deckSettings(state, left).active);
     if (activeOrder) return activeOrder;
-    const comparison = state.librarySort.field === "name" ? left.name.localeCompare(right.name, undefined, { sensitivity: "base" }) : left.questions.length - right.questions.length || left.name.localeCompare(right.name, undefined, { sensitivity: "base" });
+    const activeCount = (deck: Deck) => deck.questions.filter((card) => !card.retiredAt).length;
+    const comparison = state.librarySort.field === "name" ? left.name.localeCompare(right.name, undefined, { sensitivity: "base" }) : activeCount(left) - activeCount(right) || left.name.localeCompare(right.name, undefined, { sensitivity: "base" });
     return state.librarySort.direction === "asc" ? comparison : -comparison;
   });
   return <main className="screen"><header><div className="title"><p className="eyebrow">THE LIBRARY</p><h2>Your decks</h2></div></header>
     <div className="library-sort"><span>Active first</span><label>Sort by<select aria-label="Sort decks by" value={state.librarySort.field} onChange={(event) => setSort({ ...state.librarySort, field: event.target.value as LibrarySort["field"] })}><option value="name">Name</option><option value="size">Deck size</option></select></label><button onClick={() => setSort({ ...state.librarySort, direction: state.librarySort.direction === "asc" ? "desc" : "asc" })} aria-label="Reverse deck sorting">{state.librarySort.field === "name" ? state.librarySort.direction === "asc" ? "A → Z" : "Z → A" : state.librarySort.direction === "asc" ? "Small → Large" : "Large → Small"}</button></div>
-    <div className="deck-list deck-box-grid">{sortedDecks.map((deck) => { const progress = mastery(deck, state); const settings = deckSettings(state, deck); const strained = deck.questions.filter((card) => (state.cardAdaptation[cardKey(deck.id, card.id)]?.strain ?? 0) >= REFORGE_STRAIN).length; return <article className={`deck-card deck-box-tile ${settings.active ? "is-active" : ""}`} aria-label={`${deck.name} deck`} key={deck.id}><Suspense fallback={<div className="deck-box-fallback"><Sigil symbol={deck.symbol} /></div>}><DeckBox3D deck={deck} active={settings.active} onStudy={() => open(deck)} /></Suspense>{settings.active && <span className="deck-active-status">Active · {settings.sessionsCompleted}/2</span>}<div className="deck-actions"><button className="deck-active-button" onClick={() => toggleActive(deck)} aria-label={`${settings.active ? "Deactivate" : "Activate"} ${deck.name} deck`} aria-pressed={settings.active}>{settings.active ? "★" : "☆"}</button><button className="deck-edit-button" onClick={() => setEditing(deck)} aria-label={`Edit ${deck.name} deck`}>✎</button></div><div className="deck-progress-overlay"><div><small>{progress}% mastered · {dueCount(deck, state)} ready{strained > 0 ? ` · ${strained} need attention` : ""}</small><div className="progress"><span style={{ width: `${progress}%` }} /></div></div></div></article>; })}</div>
+    <div className="deck-list deck-box-grid">{sortedDecks.map((deck) => { const progress = mastery(deck, state); const settings = deckSettings(state, deck); const strained = deck.questions.filter((card) => !card.retiredAt && (state.cardAdaptation[cardKey(deck.id, card.id)]?.strain ?? 0) >= REFORGE_STRAIN).length; return <article className={`deck-card deck-box-tile ${settings.active ? "is-active" : ""}`} aria-label={`${deck.name} deck`} key={deck.id}><Suspense fallback={<div className="deck-box-fallback"><Sigil symbol={deck.symbol} /></div>}><DeckBox3D deck={deck} active={settings.active} onStudy={() => open(deck)} /></Suspense>{settings.active && <span className="deck-active-status">Active · {settings.sessionsCompleted}/2</span>}<div className="deck-actions"><button className="deck-active-button" onClick={() => toggleActive(deck)} aria-label={`${settings.active ? "Deactivate" : "Activate"} ${deck.name} deck`} aria-pressed={settings.active}>{settings.active ? "★" : "☆"}</button><button className="deck-edit-button" onClick={() => setEditing(deck)} aria-label={`Edit ${deck.name} deck`}>✎</button></div><div className="deck-progress-overlay"><div><small>{progress}% mastered · {dueCount(deck, state)} ready{strained > 0 ? ` · ${strained} need attention` : ""}</small><div className="progress"><span style={{ width: `${progress}%` }} /></div></div></div></article>; })}</div>
     {editing && <DeckEditor deck={editing} state={state} close={() => setEditing(null)} reforge={(source) => { setEditing(null); openReforge(editing, source); }} save={(edit) => { saveEdit(editing, edit); setEditing(null); }} />}
   </main>;
 }
@@ -212,10 +216,23 @@ export default function App() {
   });
   const [study, setStudy] = useState<{ deck: Deck; cards: SessionCard[]; bonusCards: SessionCard[] } | null>(null);
   const [reforging, setReforging] = useState<{ deck: Deck; source: StudyCard } | null>(null);
+  useEffect(() => setState((current) => {
+    if (current.retiredSourceMigration) return current;
+    const deckEdits = { ...current.deckEdits };
+    for (const record of Object.values(current.reforges)) {
+      const deck = decks.find((entry) => entry.id === record.deckId);
+      if (!deck) continue;
+      const existing = deckEdits[deck.id];
+      if (existing?.questions?.some((card) => card.id === record.sourceCard.id)) continue;
+      const questions = existing?.questions ?? deck.questions.filter((card) => card.id !== record.sourceCard.id);
+      deckEdits[deck.id] = { ...(existing ?? { name: deck.name, domain: deck.domain, symbol: deck.symbol, description: deck.description }), questions: [...questions, { ...record.sourceCard, retiredAt: record.createdAt }] };
+    }
+    return { ...current, deckEdits, retiredSourceMigration: 1 };
+  }), [setState]);
   const startDeck = (deck: Deck) => {
     const cards = buildSession(deck, state);
     const selectedIds = new Set(cards.map((card) => card.id));
-    const bonusCards = buildSession(deck, state, deck.questions.length).filter((card) => !selectedIds.has(card.id));
+    const bonusCards = buildSession(deck, state, deck.questions.filter((card) => !card.retiredAt).length).filter((card) => !selectedIds.has(card.id));
     setStudy({ deck, cards, bonusCards });
   };
   const startNext = () => {

@@ -10,6 +10,7 @@ export type StudyCard = {
   answer: string;
   sourceCardId?: string;
   reforgeId?: string;
+  retiredAt?: number;
 };
 
 export type SessionCard = StudyCard & {
@@ -78,6 +79,7 @@ export type LearnerState = {
   cards: Record<string, CardProgress>;
   cardAdaptation: Record<string, CardAdaptation>;
   reforges: Record<string, ReforgeRecord>;
+  retiredSourceMigration?: number;
   decks: Record<string, DeckProgress>;
   deckEdits: Record<string, DeckEdit>;
   librarySort: LibrarySort;

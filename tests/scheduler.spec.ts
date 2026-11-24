@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { buildSession, cardKey, experienceForReview, freshProgress, rankForFailures, reviewCard } from "../src/scheduler";
+import { buildSession, cardKey, dueCount, experienceForReview, freshProgress, mastery, rankForFailures, reviewCard } from "../src/scheduler";
 import { defaultLearnerState } from "../src/storage";
 import type { Deck } from "../src/types";
 
@@ -31,6 +31,28 @@ test("upgrades difficult cards and increases their experience value", () => {
   expect(experienceForReview("hard", 3)).toBe(18);
   expect(experienceForReview("easy", 3)).toBe(6);
   expect(experienceForReview("hard", 3, true)).toBe(5);
+});
+
+test("excludes retired cards from sessions, due counts, and mastery", () => {
+  const deck: Deck = {
+    id: "retired",
+    name: "Retired",
+    domain: "Knowledge",
+    symbol: "philosophy",
+    description: "Scheduler fixture",
+    questions: [
+      { id: "active-one", prompt: "Active one", answer: "One" },
+      { id: "active-two", prompt: "Active two", answer: "Two" },
+      { id: "retired", prompt: "Retired", answer: "Old", retiredAt: 1 },
+    ],
+  };
+  const state = defaultLearnerState();
+  state.cards[cardKey(deck.id, "active-one")] = { ...freshProgress(), successes: 1, dueAt: Date.now() + 86_400_000 };
+
+  expect(buildSession(deck, state, 10).map((card) => card.id)).not.toContain("retired");
+  expect(buildSession(deck, state, 10)).toHaveLength(2);
+  expect(dueCount(deck, state)).toBe(1);
+  expect(mastery(deck, state)).toBe(50);
 });
 
 test("uses Anki-like interval ordering", () => {
