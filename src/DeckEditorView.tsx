@@ -12,6 +12,7 @@ type DeckEditorViewProps = {
   state: LearnerState;
   close: () => void;
   save: (edit: DeckEdit) => void;
+  share: () => void;
   reforge: (card: StudyCard) => void;
 };
 
@@ -42,7 +43,7 @@ function CardEditorDialog({ card, deck, state, save, remove, reforge, close }: {
   </section></div>;
 }
 
-export function DeckEditorView({ deck, state, close, save, reforge }: DeckEditorViewProps) {
+export function DeckEditorView({ deck, state, close, save, share, reforge }: DeckEditorViewProps) {
   const [draft, setDraft] = useState<DeckEdit>({ name: deck.name, domain: deck.domain, symbol: deck.symbol, description: deck.description, questions: deck.questions.map((card) => ({ ...card })) });
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -68,7 +69,7 @@ export function DeckEditorView({ deck, state, close, save, reforge }: DeckEditor
   };
   const sigilName = symbolCatalog.find((entry) => entry.id === draft.symbol)?.name ?? draft.symbol;
   return <main className="screen deck-editor-view">
-    <header className="editor-view-header"><button className="text-button" onClick={close} aria-label="Back to decks">← Decks</button><div className="title"><p className="eyebrow">DECK WORKSHOP</p><h2>Edit deck</h2></div><button className="primary" onClick={() => save(draft)}>Save deck</button></header>
+    <header className="editor-view-header"><button className="text-button" onClick={close} aria-label="Back to decks">← Decks</button><div className="title"><p className="eyebrow">DECK WORKSHOP</p><h2>Edit deck</h2></div><div className="editor-view-actions"><button className="text-button" onClick={share} aria-label="Share over LAN">Share</button><button className="primary" onClick={() => save(draft)}>Save deck</button></div></header>
     <div className="editor-view-scroll">
       <section className="editor-identity"><div className="editor-fields"><label>Name<input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label><label>Domain<input value={draft.domain} onChange={(event) => setDraft({ ...draft, domain: event.target.value })} /></label><label className="wide-field">Description<textarea rows={2} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label></div><button className="editor-sigil-button" onClick={() => setSigilOpen(true)} aria-label="Change deck sigil"><Sigil symbol={draft.symbol} /><small>{sigilName}</small><span>Change</span></button></section>
       {strainedCards.length > 0 && <section className="needs-attention" aria-labelledby="needs-attention-title"><div><p className="eyebrow">NEEDS ATTENTION</p><h3 id="needs-attention-title">Cards ready to reforge</h3><p className="muted">These cards have repeatedly resisted recall. Splitting them may make each idea easier to learn.</p></div><div className="attention-cards">{strainedCards.map((card) => { const strain = state.cardAdaptation[cardKey(deck.id, card.id)]?.strain ?? 0; return <article key={card.id}><div><strong>{card.prompt}</strong><small>Strain {strain} · ready to reforge</small></div><button disabled={state.embers < REFORGE_COST} onClick={() => reforge(card)}>{state.embers >= REFORGE_COST ? `Reforge · ♨ ${REFORGE_COST}` : `Needs ♨ ${REFORGE_COST}`}</button></article>; })}</div></section>}

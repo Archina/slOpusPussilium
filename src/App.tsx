@@ -8,9 +8,14 @@ import { Sigil } from "./Sigil";
 import { buildSession, cardKey, dueCount, experienceForReview, mastery, MOMENTUM_COST, rankForFailures, reviewCard } from "./scheduler";
 import { applyManualReforge, REFORGE_COST, REFORGE_STRAIN, strainAfterReview } from "./reforge";
 import { todayKey, useLearnerState } from "./storage";
+import { appendLocalEvent } from "./sync/database";
+import { materializeGiftDeck } from "./sync/deckGift";
 import type { Deck, DeckEdit, DifficultyMode, LearnerState, LibrarySort, Rating, SessionCard, StudyCard } from "./types";
 
 const DeckBox3D = lazy(() => import("./DeckBox3D").then((module) => ({ default: module.DeckBox3D })));
+const DeckGiftDialog = lazy(() => import("./sync/DeckGiftDialog").then((module) => ({ default: module.DeckGiftDialog })));
+const TrustedSyncDialog = lazy(() => import("./sync/TrustedSyncDialog").then((module) => ({ default: module.TrustedSyncDialog })));
+const SyncDiagnosticsDialog = lazy(() => import("./sync/SyncDiagnosticsDialog").then((module) => ({ default: module.SyncDiagnosticsDialog })));
 
 function playChalkSound() {
   type AudioWindow = Window & typeof globalThis & { webkitAudioContext?: typeof AudioContext };
@@ -64,7 +69,7 @@ function Home({ state, deckList, start }: { state: LearnerState; deckList: Deck[
 }
 
 
-function Decks({ state, deckList, open, openEditor, toggleActive, setSort }: { state: LearnerState; deckList: Deck[]; open: (deck: Deck) => void; openEditor: (deck: Deck) => void; toggleActive: (deck: Deck) => void; setSort: (sort: LibrarySort) => void }) {
+function Decks({ state, deckList, open, openEditor, shareDeck, receiveDeck, toggleActive, setSort }: { state: LearnerState; deckList: Deck[]; open: (deck: Deck) => void; openEditor: (deck: Deck) => void; shareDeck: (deck: Deck) => void; receiveDeck: () => void; toggleActive: (deck: Deck) => void; setSort: (sort: LibrarySort) => void }) {
   const sortedDecks = [...deckList].sort((left, right) => {
     const activeOrder = Number(deckSettings(state, right).active) - Number(deckSettings(state, left).active);
     if (activeOrder) return activeOrder;
@@ -73,7 +78,7 @@ function Decks({ state, deckList, open, openEditor, toggleActive, setSort }: { s
     return state.librarySort.direction === "asc" ? comparison : -comparison;
   });
   return <main className="screen"><header><div className="title"><p className="eyebrow">THE LIBRARY</p><h2>Your decks</h2></div></header>
-    <div className="library-sort"><span>Active first</span><label>Sort by<select aria-label="Sort decks by" value={state.librarySort.field} onChange={(event) => setSort({ ...state.librarySort, field: event.target.value as LibrarySort["field"] })}><option value="name">Name</option><option value="size">Deck size</option></select></label><button onClick={() => setSort({ ...state.librarySort, direction: state.librarySort.direction === "asc" ? "desc" : "asc" })} aria-label="Reverse deck sorting">{state.librarySort.field === "name" ? state.librarySort.direction === "asc" ? "A → Z" : "Z → A" : state.librarySort.direction === "asc" ? "Small → Large" : "Large → Small"}</button></div>
+    <div className="library-sort"><span>Active first</span><label>Sort by<select aria-label="Sort decks by" value={state.librarySort.field} onChange={(event) => setSort({ ...state.librarySort, field: event.target.value as LibrarySort["field"] })}><option value="name">Name</option><option value="size">Deck size</option></select></label><button onClick={() => setSort({ ...state.librarySort, direction: state.librarySort.direction === "asc" ? "desc" : "asc" })} aria-label="Reverse deck sorting">{state.librarySort.field === "name" ? state.librarySort.direction === "asc" ? "A → Z" : "Z → A" : state.librarySort.direction === "asc" ? "Small → Large" : "Large → Small"}</button><button className="receive-gift" onClick={receiveDeck}>Receive deck</button></div>
     <div className="deck-list deck-box-grid">{sortedDecks.map((deck) => { const progress = mastery(deck, state); const settings = deckSettings(state, deck); const strained = deck.questions.filter((card) => !card.retiredAt && (state.cardAdaptation[cardKey(deck.id, card.id)]?.strain ?? 0) >= REFORGE_STRAIN).length; return <article className={`deck-card deck-box-tile ${settings.active ? "is-active" : ""}`} aria-label={`${deck.name} deck`} key={deck.id}><Suspense fallback={<div className="deck-box-fallback"><Sigil symbol={deck.symbol} /></div>}><DeckBox3D deck={deck} active={settings.active} onStudy={() => open(deck)} /></Suspense>{settings.active && <span className="deck-active-status">Active · {settings.sessionsCompleted}/2</span>}<div className="deck-actions"><button className="deck-active-button" onClick={() => toggleActive(deck)} aria-label={`${settings.active ? "Deactivate" : "Activate"} ${deck.name} deck`} aria-pressed={settings.active}>{settings.active ? "★" : "☆"}</button><button className="deck-edit-button" onClick={() => openEditor(deck)} aria-label={`Edit ${deck.name} deck`}>✎</button></div><div className="deck-progress-overlay"><div><small>{progress}% mastered · {dueCount(deck, state)} ready{strained > 0 ? ` · ${strained} need attention` : ""}</small><div className="progress"><span style={{ width: `${progress}%` }} /></div></div></div></article>; })}</div>
   </main>;
 }
@@ -175,30 +180,35 @@ function Study({ deck, sessionCards, bonusCards, difficulty, embers, close, onRe
 
 function Quests({ experience }: { experience: number }) { return <main className="screen"><header><div className="title"><p className="eyebrow">THE PATH</p><h2>Quests</h2></div></header><div className="quest-path">{[["language", "Apprentice", 100], ["philosophy", "Adept", 500], ["astronomy", "Magus", 1000], ["arts", "Master", 2000]].map(([symbol, title, target]) => { const needed = Number(target); return <div className={`quest ${experience >= needed ? "done" : "locked"}`} key={String(title)}><Sigil symbol={symbol as Deck["symbol"]} /><div><h3>{title}</h3><p>{Math.min(experience, needed)} / {needed} XP</p></div></div>; })}</div></main>; }
 
-function Profile({ state, setDifficulty }: { state: LearnerState; setDifficulty: (mode: DifficultyMode) => void }) {
+function Profile({ state, setDifficulty, openTrustedSync, openDiagnostics }: { state: LearnerState; setDifficulty: (mode: DifficultyMode) => void; openTrustedSync: () => void; openDiagnostics: () => void }) {
   const learned = Object.values(state.cards).filter((card) => card.successes > 0).length;
   const level = Math.floor(state.experience / 100) + 1;
   const levelProgress = state.experience % 100;
   return <main className="screen profile"><header><button className="icon-button">⚙</button></header><Sigil symbol="astronomy" large /><h2>Initiate · Level {level}</h2><p>{state.difficulty === "adventurer" ? "Adventurer" : state.difficulty === "scholar" ? "Scholar" : "Adept"}</p><div className="progress xp-meter"><span style={{ width: `${levelProgress}%` }} /></div><small>{levelProgress} / 100 XP to level {level + 1}</small><section className="stats">{[["✦", String(state.experience), "Total Experience"], ["▣", String(learned), "Cards Encountered"], ["♨", String(state.streak), "Day Streak"], ["⌛", "2 × 10m", "Daily Goal"]].map(([icon, value, label]) => <div key={label}><b>{icon} {value}</b><small>{label}</small></div>)}</section>
     <section className="panel settings-panel"><p className="eyebrow">CHALLENGE PATH</p><h3>Choose what helps you learn</h3><div className="mode-grid">{([ ["adventurer", "Adventurer", "No hearts · full freedom"], ["scholar", "Scholar", "5 hearts · soft practice"], ["adept", "Adept", "3 hearts · greater challenge"] ] as const).map(([id, name, detail]) => <button className={state.difficulty === id ? "selected" : ""} onClick={() => setDifficulty(id)} key={id}><b>{name}</b><small>{detail}</small></button>)}</div><p className="muted">At zero hearts you can always continue; only XP rewards are reduced.</p></section>
+    <section className="panel settings-panel"><p className="eyebrow">TRUSTED DEVICES</p><h3>Keep progress in step</h3><p className="muted">Pair another device with a passphrase to merge decks and learning progress directly over the local network.</p><div className="trusted-choice"><button className="primary" onClick={openTrustedSync}>Pair or sync device</button><button className="text-button" onClick={openDiagnostics}>Connection diagnostics</button></div></section>
     <section className="panel reminder-settings"><p className="eyebrow">REMINDER RITUAL</p><h3>Return for repetition</h3><p className="muted">Two ten-minute sessions are planned for each active deck. Progress and settings remain on this device.</p></section></main>;
 }
 
 export default function App() {
   const [page, setPage] = useState("home");
   const [state, setState] = useLearnerState();
-  const deckList = decks.map((deck) => {
+  const deckList = [...decks, ...state.customDecks].map((deck) => {
     const edit = state.deckEdits[deck.id];
     return edit ? { ...deck, ...edit, questions: edit.questions ?? deck.questions } : deck;
   });
   const [study, setStudy] = useState<{ deck: Deck; cards: SessionCard[]; bonusCards: SessionCard[] } | null>(null);
   const [editing, setEditing] = useState<Deck | null>(null);
   const [reforging, setReforging] = useState<{ deck: Deck; source: StudyCard } | null>(null);
+  const [giftDeck, setGiftDeck] = useState<Deck | null | undefined>(undefined);
+  const [trustedSyncOpen, setTrustedSyncOpen] = useState(false);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const recordSyncEvent = (entity: Parameters<typeof appendLocalEvent>[0], operation: string, payload: unknown) => { void appendLocalEvent(entity, operation, payload).catch((error) => console.warn("Could not append sync event", error)); };
   useEffect(() => setState((current) => {
     if (current.retiredSourceMigration) return current;
     const deckEdits = { ...current.deckEdits };
     for (const record of Object.values(current.reforges)) {
-      const deck = decks.find((entry) => entry.id === record.deckId);
+      const deck = [...decks, ...current.customDecks].find((entry) => entry.id === record.deckId);
       if (!deck) continue;
       const existing = deckEdits[deck.id];
       if (existing?.questions?.some((card) => card.id === record.sourceCard.id)) continue;
@@ -218,30 +228,49 @@ export default function App() {
     const next = active.find((deck) => deckSettings(state, deck).sessionsCompleted < 2) ?? active[0];
     if (next) startDeck(next);
   };
-  const recordReview = (deck: Deck, card: SessionCard, rating: Rating, reducedXp: boolean) => setState((current) => {
-    const key = cardKey(deck.id, card.id);
-    const earned = experienceForReview(rating, card.rank, reducedXp);
-    const strain = strainAfterReview(current.cardAdaptation[key]?.strain ?? 0, rating);
-    return { ...current, experience: current.experience + earned, embers: current.embers + (rating === "again" ? 1 : 0), cards: { ...current.cards, [key]: reviewCard(current.cards[key], rating) }, cardAdaptation: { ...current.cardAdaptation, [key]: { ...current.cardAdaptation[key], strain } } };
-  });
-  const completeSession = (deck: Deck) => setState((current) => {
+  const recordReview = (deck: Deck, card: SessionCard, rating: Rating, reducedXp: boolean) => {
+    recordSyncEvent({ kind: "review", id: crypto.randomUUID() }, "review.recorded", { deckId: deck.id, cardId: card.id, rating, reducedXp, rank: card.rank });
+    setState((current) => {
+      const key = cardKey(deck.id, card.id);
+      const earned = experienceForReview(rating, card.rank, reducedXp);
+      const strain = strainAfterReview(current.cardAdaptation[key]?.strain ?? 0, rating);
+      return { ...current, experience: current.experience + earned, embers: current.embers + (rating === "again" ? 1 : 0), cards: { ...current.cards, [key]: reviewCard(current.cards[key], rating) }, cardAdaptation: { ...current.cardAdaptation, [key]: { ...current.cardAdaptation[key], strain } } };
+    });
+  };
+  const completeSession = (deck: Deck) => {
     const today = todayKey();
+    recordSyncEvent({ kind: "session", id: crypto.randomUUID() }, "session.completed", { deckId: deck.id, day: today });
+    setState((current) => {
     const yesterday = todayKey(new Date(Date.now() - 86_400_000));
     const previous = current.decks[deck.id];
     const sessionsCompleted = previous?.sessionDate === today ? Math.min(2, previous.sessionsCompleted + 1) : 1;
     const streak = current.lastStudyDate === today ? current.streak : current.lastStudyDate === yesterday ? current.streak + 1 : 1;
     return { ...current, streak, lastStudyDate: today, decks: { ...current.decks, [deck.id]: { active: previous?.active ?? deck.id === "latin", sessionDate: today, sessionsCompleted } } };
-  });
-  const setDifficulty = (difficulty: DifficultyMode) => setState((current) => ({ ...current, difficulty }));
-  const toggleDeck = (deck: Deck) => setState((current) => {
+    });
+  };
+  const setDifficulty = (difficulty: DifficultyMode) => { recordSyncEvent({ kind: "device", id: "preferences" }, "preference.changed", { field: "difficulty", value: difficulty }); setState((current) => ({ ...current, difficulty })); };
+  const toggleDeck = (deck: Deck) => {
+    const nextActive = !deckSettings(state, deck).active;
+    recordSyncEvent({ kind: "deck", id: deck.id }, "deck.activationChanged", { active: nextActive });
+    setState((current) => {
     const settings = deckSettings(current, deck);
-    return { ...current, decks: { ...current.decks, [deck.id]: { active: !settings.active, sessionDate: todayKey(), sessionsCompleted: settings.sessionsCompleted } } };
-  });
-  const saveDeckEdit = (deck: Deck, edit: DeckEdit) => setState((current) => ({ ...current, deckEdits: { ...current.deckEdits, [deck.id]: edit } }));
-  const reforgeCard = (deck: Deck, source: StudyCard, replacements: StudyCard[]) => setState((current) => applyManualReforge(current, deck, source, replacements));
+    return { ...current, decks: { ...current.decks, [deck.id]: { active: nextActive, sessionDate: todayKey(), sessionsCompleted: settings.sessionsCompleted } } };
+    });
+  };
+  const saveDeckEdit = (deck: Deck, edit: DeckEdit) => { recordSyncEvent({ kind: "deck", id: deck.id }, "deck.edited", edit); setState((current) => ({ ...current, deckEdits: { ...current.deckEdits, [deck.id]: edit } })); };
+  const reforgeCard = (deck: Deck, source: StudyCard, replacements: StudyCard[]) => {
+    recordSyncEvent({ kind: "card", id: source.id }, "reforge.committed", { deckId: deck.id, sourceCardId: source.id, replacements, cost: REFORGE_COST });
+    setState((current) => applyManualReforge(current, deck, source, replacements));
+  };
   const openReforge = (deck: Deck, source: StudyCard) => { setStudy(null); setPage("decks"); setReforging({ deck, source }); };
   const openEditor = (deck: Deck) => setEditing(deck);
+  const importGift = async (gift: Parameters<typeof materializeGiftDeck>[0], previous?: Deck) => {
+    const imported = materializeGiftDeck(gift, previous);
+    recordSyncEvent({ kind: "deck", id: imported.id }, "deck.giftImported", { sourceDeckId: gift.content.sourceDeckId, digest: gift.digest, replaced: Boolean(previous) });
+    setState((current) => ({ ...current, customDecks: previous ? current.customDecks.map((deck) => deck.id === imported.id ? imported : deck) : [...current.customDecks, imported] }));
+    setGiftDeck(undefined);
+  };
   const setLibrarySort = (librarySort: LibrarySort) => setState((current) => ({ ...current, librarySort }));
-  const body = study ? <Study deck={study.deck} sessionCards={study.cards} bonusCards={study.bonusCards} difficulty={state.difficulty} embers={state.embers} close={() => { setStudy(null); setPage("decks"); }} onReview={(card, rating, reduced) => recordReview(study.deck, card, rating, reduced)} onReforge={(card) => openReforge(study.deck, card)} onSessionComplete={() => completeSession(study.deck)} /> : editing ? <DeckEditorView deck={editing} state={state} close={() => setEditing(null)} save={(edit) => { saveDeckEdit(editing, edit); setEditing(null); }} reforge={(source) => { setEditing(null); openReforge(editing, source); }} /> : page === "home" ? <Home state={state} deckList={deckList} start={startNext} /> : page === "decks" ? <Decks state={state} deckList={deckList} open={startDeck} openEditor={openEditor} toggleActive={toggleDeck} setSort={setLibrarySort} /> : page === "quests" ? <Quests experience={state.experience} /> : <Profile state={state} setDifficulty={setDifficulty} />;
-  return <div className={`app-shell ${editing ? "is-editing" : ""}`}>{body}{reforging && <ReforgeWizard deck={reforging.deck} source={reforging.source} embers={state.embers} close={() => setReforging(null)} commit={(cards) => { reforgeCard(reforging.deck, reforging.source, cards); setReforging(null); }} />}{!study && !editing && <Nav page={page} setPage={setPage} />}</div>;
+  const body = study ? <Study deck={study.deck} sessionCards={study.cards} bonusCards={study.bonusCards} difficulty={state.difficulty} embers={state.embers} close={() => { setStudy(null); setPage("decks"); }} onReview={(card, rating, reduced) => recordReview(study.deck, card, rating, reduced)} onReforge={(card) => openReforge(study.deck, card)} onSessionComplete={() => completeSession(study.deck)} /> : editing ? <DeckEditorView deck={editing} state={state} close={() => setEditing(null)} save={(edit) => { saveDeckEdit(editing, edit); setEditing(null); }} share={() => { setEditing(null); setGiftDeck(editing); }} reforge={(source) => { setEditing(null); openReforge(editing, source); }} /> : page === "home" ? <Home state={state} deckList={deckList} start={startNext} /> : page === "decks" ? <Decks state={state} deckList={deckList} open={startDeck} openEditor={openEditor} shareDeck={(deck) => setGiftDeck(deck)} receiveDeck={() => setGiftDeck(null)} toggleActive={toggleDeck} setSort={setLibrarySort} /> : page === "quests" ? <Quests experience={state.experience} /> : <Profile state={state} setDifficulty={setDifficulty} openTrustedSync={() => setTrustedSyncOpen(true)} openDiagnostics={() => setDiagnosticsOpen(true)} />;
+  return <div className={`app-shell ${editing ? "is-editing" : ""}`}>{body}{reforging && <ReforgeWizard deck={reforging.deck} source={reforging.source} embers={state.embers} close={() => setReforging(null)} commit={(cards) => { reforgeCard(reforging.deck, reforging.source, cards); setReforging(null); }} />}{!study && !editing && <Nav page={page} setPage={setPage} />}{giftDeck !== undefined && <Suspense fallback={null}><DeckGiftDialog deck={giftDeck ?? undefined} customDecks={state.customDecks} onImport={importGift} onDiagnostics={() => { setGiftDeck(undefined); setDiagnosticsOpen(true); }} onClose={() => setGiftDeck(undefined)} /></Suspense>}{trustedSyncOpen && <Suspense fallback={null}><TrustedSyncDialog state={state} onMerged={setState} onDiagnostics={() => { setTrustedSyncOpen(false); setDiagnosticsOpen(true); }} onClose={() => setTrustedSyncOpen(false)} /></Suspense>}{diagnosticsOpen && <Suspense fallback={null}><SyncDiagnosticsDialog onClose={() => setDiagnosticsOpen(false)} /></Suspense>}</div>;
 }
