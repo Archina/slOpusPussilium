@@ -321,6 +321,23 @@ test("WebRTC peers exchange a chunked Deck Gift payload", async ({ page }) => {
   expect(result).toEqual({ count: 600, last: 599, outcomes: ["success", "success"], hasRawAddress: false });
 });
 
+test("ICE gathering proceeds after a quiet usable candidate even when Chrome never completes", async ({ page }) => {
+  await page.goto("/");
+  const elapsed = await page.evaluate(async () => {
+    const transport = await import("/src/sync/webrtc.ts");
+    const connection = new EventTarget() as EventTarget & { iceGatheringState: RTCIceGatheringState };
+    connection.iceGatheringState = "gathering";
+    const started = performance.now();
+    const waiting = transport.waitForIceGathering(connection as unknown as RTCPeerConnection, 1_000, 30);
+    const event = new Event("icecandidate") as Event & { candidate: object | null };
+    event.candidate = { type: "host", protocol: "udp", address: "192.0.2.1" };
+    connection.dispatchEvent(event);
+    await waiting;
+    return performance.now() - started;
+  });
+  expect(elapsed).toBeLessThan(500);
+});
+
 test("pairing signals survive compressed QR encoding", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {

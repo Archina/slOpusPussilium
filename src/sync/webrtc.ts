@@ -72,22 +72,33 @@ export async function decodePairingSignal(value: string) {
   return validatePairingSignal(signal);
 }
 
-function waitForIceGathering(connection: RTCPeerConnection, timeout = 10_000) {
+export function waitForIceGathering(connection: RTCPeerConnection, timeout = 8_000, quietPeriod = 1_500) {
   if (connection.iceGatheringState === "complete") return Promise.resolve();
+  const diagnostics = diagnosticsForConnection(connection);
   return new Promise<void>((resolve, reject) => {
-    const timer = window.setTimeout(() => finish(new Error("Timed out gathering local-network connection candidates")), timeout);
-    const finish = (error?: Error) => {
-      window.clearTimeout(timer);
+    let candidates = diagnostics?.report.candidates.filter((candidate) => candidate.side === "local").length ?? 0;
+    let quietTimer = candidates > 0 ? window.setTimeout(() => finish(undefined, "candidate flow was quiet"), quietPeriod) : 0;
+    const overallTimer = window.setTimeout(() => {
+      if (candidates > 0) finish(undefined, "candidate gathering remained open; continuing with gathered candidates");
+      else finish(new Error("Timed out before gathering any local-network connection candidate"));
+    }, timeout);
+    const finish = (error?: Error, partial?: string) => {
+      window.clearTimeout(overallTimer);
+      window.clearTimeout(quietTimer);
       connection.removeEventListener("icegatheringstatechange", stateListener);
       connection.removeEventListener("icecandidate", candidateListener);
+      if (partial) diagnostics?.record("ice-gathering-partial", `${candidates} candidates; ${partial}`);
       if (error) reject(error); else resolve();
     };
     const stateListener = () => {
-      if (connection.iceGatheringState === "complete") {
-        finish();
-      }
+      if (connection.iceGatheringState === "complete") finish();
     };
-    const candidateListener = (event: RTCPeerConnectionIceEvent) => { if (!event.candidate) finish(); };
+    const candidateListener = (event: RTCPeerConnectionIceEvent) => {
+      if (!event.candidate) { finish(); return; }
+      candidates += 1;
+      window.clearTimeout(quietTimer);
+      quietTimer = window.setTimeout(() => finish(undefined, "candidate flow was quiet"), quietPeriod);
+    };
     connection.addEventListener("icegatheringstatechange", stateListener);
     connection.addEventListener("icecandidate", candidateListener);
   });
@@ -96,7 +107,7 @@ function waitForIceGathering(connection: RTCPeerConnection, timeout = 10_000) {
 export async function createOutgoingPeer(mode: DiagnosticMode = "transport-test"): Promise<OutgoingPeer> {
   const sessionId = crypto.randomUUID();
   const diagnostics = startSyncDiagnostics(mode, "initiator", sessionId);
-  const connection = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 });
+  const connection = new RTCPeerConnection({ iceServers: ICE_SERVERS });
   const channel = connection.createDataChannel(CHANNEL, { ordered: true });
   diagnostics.attachConnection(connection);
   diagnostics.attachChannel(channel);
@@ -117,7 +128,7 @@ export async function acceptPairingOffer(offer: PairingSignal, mode: DiagnosticM
   validatePairingSignal(offer, "offer");
   const diagnostics = startSyncDiagnostics(mode, "responder", offer.sessionId);
   diagnostics.recordRemoteDescription(offer.description);
-  const connection = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 });
+  const connection = new RTCPeerConnection({ iceServers: ICE_SERVERS });
   diagnostics.attachConnection(connection);
   const channel = new Promise<RTCDataChannel>((resolve, reject) => {
     const timeout = window.setTimeout(() => reject(connectionFailure(connection, "Direct connection")), 45_000);
