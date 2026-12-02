@@ -85,3 +85,14 @@ Sync applies from the event log onward. Progress stored before the synchronizati
 ## Notifications
 
 The current release deliberately does not claim to deliver background notifications: browsers cannot reliably schedule several local PWA notifications after an app is closed. Dependable multi-device/background reminders require a push-notification backend (and a user subscription), or a native wrapper. This interface is ready to become the preferences screen for that phase.
+
+## Sync diagnostics
+
+Profile → **Connection diagnostics** shows sanitized reports for recent Deck Gift and Trusted Device Sync attempts. Reports include browser and secure-context information, queryable permission states, signaling/ICE/DataChannel transitions, candidate types, and the selected route. They intentionally exclude raw IP addresses, SDP, passphrases, and deck contents.
+
+When reporting a failed connection, reproduce the error while keeping both pairing screens open, then download the JSON report from each device. Useful interpretations:
+
+- no local candidates: browser privacy, VPN, firewall, or local-network access issue;
+- local candidates but no remote candidates: incomplete or stale answer code;
+- ICE failed with candidates on both sides: guest Wi-Fi, AP/client isolation, VLAN, VPN, or firewall routing;
+- ICE connected but DataChannel did not open: browser/WebRTC compatibility issue.

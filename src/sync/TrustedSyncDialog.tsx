@@ -5,11 +5,12 @@ import { acceptPairingOffer, applyPairingAnswer, closePeer, createOutgoingPeer, 
 import { bundleFromState, decryptBundle, derivePairKey, encryptBundle, makeVerifier, mergeTrustedBundles, type TrustedBundle, type TrustedDeviceRecord } from "./trusted";
 import { listTrustedDevices, saveTrustedDevice } from "./trustedDevices";
 import type { LearnerState } from "../types";
+import type { SyncDiagnosticsSession } from "./diagnostics";
 
 type Step = "choose" | "passphrase" | "offer" | "answer" | "syncing" | "complete" | "error";
 type Direction = "pair" | "join" | "sync";
 
-export function TrustedSyncDialog({ state, onMerged, onClose }: { state: LearnerState; onMerged: (state: LearnerState) => void; onClose: () => void }) {
+export function TrustedSyncDialog({ state, onMerged, onDiagnostics, onClose }: { state: LearnerState; onMerged: (state: LearnerState) => void; onDiagnostics: () => void; onClose: () => void }) {
   const [step, setStep] = useState<Step>("choose");
   const [direction, setDirection] = useState<Direction>("pair");
   const [passphrase, setPassphrase] = useState("");
@@ -24,8 +25,9 @@ export function TrustedSyncDialog({ state, onMerged, onClose }: { state: Learner
   const scanResolver = useRef<((value: string) => void) | null>(null);
   const scanCancel = useRef<(() => void) | null>(null);
   const answerReady = useRef<(() => void) | null>(null);
+  const diagnostics = useRef<SyncDiagnosticsSession | null>(null);
 
-  const fail = (reason: unknown) => { setScanTarget(null); setError(reason instanceof Error ? reason.message : "Trusted sync failed"); setStep("error"); };
+  const fail = (reason: unknown) => { diagnostics.current?.failure(reason); setScanTarget(null); setError(reason instanceof Error ? reason.message : "Trusted sync failed"); setStep("error"); };
   const askScan = (target: "offer" | "answer") => new Promise<string>((resolve, reject) => {
     scanResolver.current = (value) => { scanResolver.current = null; setScanTarget(null); resolve(value); };
     scanCancel.current = () => { scanResolver.current = null; setScanTarget(null); reject(new Error("Pairing cancelled")); };
@@ -48,14 +50,16 @@ export function TrustedSyncDialog({ state, onMerged, onClose }: { state: Learner
     let connection: OutgoingPeer | IncomingPeer;
     let sessionId: string;
     if (initiator) {
-      const outgoing = await createOutgoingPeer();
+      const outgoing = await createOutgoingPeer("trusted-sync");
+      diagnostics.current = outgoing.diagnostics;
       connection = outgoing; sessionId = outgoing.sessionId;
       setQr(await encodePairingSignal(outgoing.offer)); setStep("offer"); setStatus("Step 1 of 2 — let the other device scan this offer.");
       await new Promise<void>((resolve) => { answerReady.current = resolve; setAwaitingAnswer(true); });
       await applyPairingAnswer(outgoing, await decodePairingSignal(await askScan("answer")));
     } else {
       const offerText = await askScan("offer");
-      const incoming = await acceptPairingOffer(await decodePairingSignal(offerText));
+      const incoming = await acceptPairingOffer(await decodePairingSignal(offerText), "trusted-sync");
+      diagnostics.current = incoming.diagnostics;
       connection = incoming; sessionId = incoming.sessionId;
       setQr(await encodePairingSignal(incoming.answer)); setStep("answer"); setStatus("Step 2 of 2 — show this answer to the other device.");
     }
@@ -79,6 +83,7 @@ export function TrustedSyncDialog({ state, onMerged, onClose }: { state: Learner
     await appendLocalEvent({ kind: "device", id: sender.deviceId }, "device.trusted", { deviceId: sender.deviceId, fingerprint: sender.fingerprint });
     saveTrustedDevice({ deviceId: sender.deviceId, name: sender.name, fingerprint: sender.fingerprint, salt: verifier.salt, verifier: verifier.verifier, pairedAt: Date.now(), lastSyncedAt: Date.now() });
     onMerged(merged.state);
+    connection.diagnostics.success();
     closePeer(connection.connection);
     setPeer({ deviceId: sender.deviceId, name: sender.name, fingerprint: sender.fingerprint, salt: verifier.salt, verifier: verifier.verifier, pairedAt: Date.now(), lastSyncedAt: Date.now() });
     setStatus(`Merged ${localEvents.length} events · ${merged.state.experience} total XP`);
@@ -92,9 +97,9 @@ export function TrustedSyncDialog({ state, onMerged, onClose }: { state: Learner
     {step === "choose" && <div className="gift-copy"><p>Sync decks and learning progress directly with another device. The pairing is protected by a passphrase you both enter. It works in the browser; installing the PWA is optional.</p><div className="trusted-choice"><button className="primary" onClick={() => begin("pair")}>Start pairing</button><button className="text-button" onClick={() => begin("join")}>Join pairing</button></div>{devices.length > 0 && <div className="trusted-list"><p className="eyebrow">PAIRED DEVICES</p>{devices.map((device) => <div key={device.deviceId}><span>{device.name}<small>{device.fingerprint} · last sync {device.lastSyncedAt ? new Date(device.lastSyncedAt).toLocaleString() : "never"}</small></span><button className="text-button" onClick={() => begin("sync", device)}>Sync</button></div>)}</div>}</div>}
     {step === "passphrase" && <div className="gift-copy"><label className="pairing-code">Sync passphrase<input type="password" value={passphrase} onChange={(event) => setPassphrase(event.target.value)} minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /></label><p>Both devices must enter the same passphrase. It is used to encrypt the transfer and is never sent to the other device.</p><div className="qr-actions"><button className="text-button" onClick={() => setStep("choose")}>Back</button><button className="primary" disabled={passphrase.length < 8} onClick={start}>{direction === "join" ? "Scan offer" : "Create offer"}</button></div></div>}
     {qr && <div className="gift-pairing"><PairingQr value={qr} label="Trusted sync pairing QR" /><p className="gift-copy">{status}</p>{awaitingAnswer && <button className="primary" onClick={() => { setAwaitingAnswer(false); answerReady.current?.(); answerReady.current = null; }}>Step 2 of 2 — Scan their answer</button>}</div>}
-    {scanTarget && <QrScanner onResult={(value) => scanResolver.current?.(value)} onCancel={() => scanCancel.current?.()} />}
+    {scanTarget && <QrScanner onResult={(value) => scanResolver.current?.(value)} onCancel={() => { diagnostics.current?.cancel(); scanCancel.current?.(); }} />}
     {(step === "syncing" || status) && !qr && step !== "complete" && <p className="gift-copy" role="status">{status}</p>}
-    {error && <div className="gift-copy"><p className="qr-error" role="alert">{error}</p><button className="text-button" onClick={() => { setError(""); setStep("choose"); }}>Try again</button></div>}
+    {error && <div className="gift-copy"><p className="qr-error" role="alert">{error}</p><div className="qr-actions"><button className="text-button" onClick={onDiagnostics}>Open diagnostics</button><button className="text-button" onClick={() => { setError(""); setStep("choose"); }}>Try again</button></div></div>}
     {step === "complete" && peer && <div className="gift-preview"><span className="gift-mark">✓</span><h3>Devices synchronized</h3><p>{status}</p><small>Fingerprint {peer.fingerprint} · keep this passphrase for later syncs</small></div>}
   </section></div>;
 }

@@ -1,3 +1,5 @@
+import { diagnosticsForConnection, startSyncDiagnostics, type DiagnosticMode, type SyncDiagnosticsSession } from "./diagnostics";
+
 export type PairingSignal = {
   protocol: "opus-lan-pairing";
   version: 1;
@@ -10,6 +12,7 @@ export type OutgoingPeer = {
   connection: RTCPeerConnection;
   channel: RTCDataChannel;
   offer: PairingSignal;
+  diagnostics: SyncDiagnosticsSession;
 };
 
 export type IncomingPeer = {
@@ -17,6 +20,7 @@ export type IncomingPeer = {
   connection: RTCPeerConnection;
   channel: Promise<RTCDataChannel>;
   answer: PairingSignal;
+  diagnostics: SyncDiagnosticsSession;
 };
 
 const CHANNEL = "opus-sync";
@@ -89,19 +93,32 @@ function waitForIceGathering(connection: RTCPeerConnection, timeout = 10_000) {
   });
 }
 
-export async function createOutgoingPeer(): Promise<OutgoingPeer> {
+export async function createOutgoingPeer(mode: DiagnosticMode = "transport-test"): Promise<OutgoingPeer> {
   const sessionId = crypto.randomUUID();
+  const diagnostics = startSyncDiagnostics(mode, "initiator", sessionId);
   const connection = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 });
   const channel = connection.createDataChannel(CHANNEL, { ordered: true });
-  await connection.setLocalDescription(await connection.createOffer());
-  await waitForIceGathering(connection);
-  if (!connection.localDescription) throw new Error("WebRTC did not produce an offer");
-  return { sessionId, connection, channel, offer: { protocol: "opus-lan-pairing", version: 1, sessionId, description: connection.localDescription.toJSON() } };
+  diagnostics.attachConnection(connection);
+  diagnostics.attachChannel(channel);
+  try {
+    await connection.setLocalDescription(await connection.createOffer());
+    await waitForIceGathering(connection);
+    if (!connection.localDescription) throw new Error("WebRTC did not produce an offer");
+    diagnostics.record("offer-ready");
+    return { sessionId, connection, channel, diagnostics, offer: { protocol: "opus-lan-pairing", version: 1, sessionId, description: connection.localDescription.toJSON() } };
+  } catch (reason) {
+    diagnostics.failure(reason);
+    connection.close();
+    throw reason;
+  }
 }
 
-export async function acceptPairingOffer(offer: PairingSignal): Promise<IncomingPeer> {
+export async function acceptPairingOffer(offer: PairingSignal, mode: DiagnosticMode = "transport-test"): Promise<IncomingPeer> {
   validatePairingSignal(offer, "offer");
+  const diagnostics = startSyncDiagnostics(mode, "responder", offer.sessionId);
+  diagnostics.recordRemoteDescription(offer.description);
   const connection = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 });
+  diagnostics.attachConnection(connection);
   const channel = new Promise<RTCDataChannel>((resolve, reject) => {
     const timeout = window.setTimeout(() => reject(connectionFailure(connection, "Direct connection")), 45_000);
     connection.addEventListener("connectionstatechange", () => {
@@ -110,20 +127,29 @@ export async function acceptPairingOffer(offer: PairingSignal): Promise<Incoming
     connection.addEventListener("datachannel", (event) => {
       if (event.channel.label !== CHANNEL) return;
       window.clearTimeout(timeout);
+      diagnostics.attachChannel(event.channel);
       resolve(event.channel);
     });
   });
-  await connection.setRemoteDescription(offer.description);
-  await connection.addIceCandidate(null);
-  await connection.setLocalDescription(await connection.createAnswer());
-  await waitForIceGathering(connection);
-  if (!connection.localDescription) throw new Error("WebRTC did not produce an answer");
-  return { sessionId: offer.sessionId, connection, channel, answer: { protocol: "opus-lan-pairing", version: 1, sessionId: offer.sessionId, description: connection.localDescription.toJSON() } };
+  try {
+    await connection.setRemoteDescription(offer.description);
+    await connection.addIceCandidate(null);
+    await connection.setLocalDescription(await connection.createAnswer());
+    await waitForIceGathering(connection);
+    if (!connection.localDescription) throw new Error("WebRTC did not produce an answer");
+    diagnostics.record("answer-ready");
+    return { sessionId: offer.sessionId, connection, channel, diagnostics, answer: { protocol: "opus-lan-pairing", version: 1, sessionId: offer.sessionId, description: connection.localDescription.toJSON() } };
+  } catch (reason) {
+    diagnostics.failure(reason);
+    connection.close();
+    throw reason;
+  }
 }
 
 export async function applyPairingAnswer(peer: OutgoingPeer, answer: PairingSignal) {
   validatePairingSignal(answer, "answer");
   if (answer.sessionId !== peer.sessionId) throw new Error("Pairing answer belongs to another session");
+  peer.diagnostics.recordRemoteDescription(answer.description);
   await peer.connection.setRemoteDescription(answer.description);
   await peer.connection.addIceCandidate(null);
 }
@@ -135,11 +161,13 @@ export function validatePairingSignal(signal: PairingSignal, expectedType?: RTCS
 }
 
 export function waitForDataChannel(channel: RTCDataChannel, timeout = 30_000, connection?: RTCPeerConnection) {
-  if (channel.readyState === "open") return Promise.resolve(channel);
+  const diagnostics = diagnosticsForConnection(connection);
+  if (channel.readyState === "open") { diagnostics?.connected(); return Promise.resolve(channel); }
   return new Promise<RTCDataChannel>((resolve, reject) => {
-    const timer = window.setTimeout(() => reject(connection ? connectionFailure(connection, "Data channel connection") : new Error("Timed out opening sync data channel")), timeout);
-    channel.addEventListener("open", () => { window.clearTimeout(timer); resolve(channel); }, { once: true });
-    channel.addEventListener("error", () => { window.clearTimeout(timer); reject(new Error("Sync data channel failed")); }, { once: true });
+    const fail = (reason: Error) => { diagnostics?.failure(reason); reject(reason); };
+    const timer = window.setTimeout(() => fail(connection ? connectionFailure(connection, "Data channel connection") : new Error("Timed out opening sync data channel")), timeout);
+    channel.addEventListener("open", () => { window.clearTimeout(timer); diagnostics?.connected(); resolve(channel); }, { once: true });
+    channel.addEventListener("error", () => { window.clearTimeout(timer); fail(new Error("Sync data channel failed")); }, { once: true });
   });
 }
 

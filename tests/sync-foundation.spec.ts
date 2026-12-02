@@ -274,6 +274,28 @@ test("app bootstraps the IndexedDB sync stores and checkpoint", async ({ page })
   })).toContain("preference.changed");
 });
 
+test("sync diagnostics sanitize network addresses and explain failures", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const diagnostics = await import("/src/sync/diagnostics.ts");
+    diagnostics.clearSyncDiagnostics();
+    const session = diagnostics.startSyncDiagnostics("trusted-sync", "initiator", "diagnostic-test");
+    session.recordRemoteDescription({ type: "answer", sdp: "v=0\r\na=candidate:1 1 udp 2122260223 192.168.10.24 54400 typ host\r\n" });
+    session.failure(new Error("Synthetic route failure"));
+    const report = diagnostics.listSyncDiagnostics()[0];
+    return { report, json: diagnostics.diagnosticsJson(report), summary: diagnostics.diagnosticsSummary(report) };
+  });
+  expect(result.json).not.toContain("192.168.10.24");
+  expect(result.json).not.toContain("candidate:1");
+  expect(result.report.candidates[0]).toMatchObject({ side: "remote", type: "host", protocol: "udp", addressFamily: "ipv4" });
+  expect(result.report.error).toBe("Synthetic route failure");
+  await page.getByRole("button", { name: "Profile" }).click();
+  await page.getByRole("button", { name: "Connection diagnostics" }).click();
+  const dialog = page.getByRole("dialog", { name: "Sync diagnostics" });
+  await expect(dialog).toContainText("Synthetic route failure");
+  await expect(dialog).toContainText("No local ICE candidates");
+});
+
 test("WebRTC peers exchange a chunked Deck Gift payload", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
@@ -287,11 +309,16 @@ test("WebRTC peers exchange a chunked Deck Gift payload", async ({ page }) => {
     const received = transport.receiveChunkedJson<typeof payload>(receiver);
     await transport.sendChunkedJson(sender, payload);
     const value = await within(received, "receive payload");
+    await Promise.all([outgoing.diagnostics.refreshSelectedRoute(outgoing.connection), incoming.diagnostics.refreshSelectedRoute(incoming.connection)]);
+    outgoing.diagnostics.success();
+    incoming.diagnostics.success();
+    const diagnostics = await import("/src/sync/diagnostics.ts");
+    const reports = diagnostics.listSyncDiagnostics();
     transport.closePeer(outgoing.connection);
     transport.closePeer(incoming.connection);
-    return { count: value.cards.length, last: value.cards.at(-1)?.id };
+    return { count: value.cards.length, last: value.cards.at(-1)?.id, outcomes: reports.slice(0, 2).map((report) => report.outcome), hasRawAddress: JSON.stringify(reports).includes("192.168.") };
   });
-  expect(result).toEqual({ count: 600, last: 599 });
+  expect(result).toEqual({ count: 600, last: 599, outcomes: ["success", "success"], hasRawAddress: false });
 });
 
 test("pairing signals survive compressed QR encoding", async ({ page }) => {
