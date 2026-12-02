@@ -238,6 +238,20 @@ Initial adapters should cover:
 
 This follows the provider pattern used by tools such as OpenCode, but Opus Pusillium should not depend on OpenCode or assume it is an AI gateway.
 
+### Implemented DeepSeek adapter
+
+The first provider is implemented in `src/ai/deepseek.ts` and exposed through the Reforge wizard.
+
+- Calls `POST https://api.deepseek.com/chat/completions` with an OpenAI-compatible payload.
+- Defaults to `deepseek-chat`; `deepseek-reasoner` is selectable.
+- Requests a JSON response and validates every returned front/back before replacing the editable draft.
+- Allows a custom API base URL for compatible gateways.
+- Keeps the API key in `sessionStorage` by default. The settings dialog can remember it in device-local `localStorage`, with an explicit warning.
+- Never stores the key in `LearnerState`, sync events, Deck Gifts, or exported data.
+- Sends only the source card, deck name/domain, and optional learner-written guidance.
+- Applies a 60-second timeout and distinguishes invalid keys, insufficient balance, rate limiting, and provider errors.
+- Uses the model and key only for the current request; AI token cost is independent of the Ember cost.
+
 ### Browser constraints and credentials
 
 - Manual Reforge remains fully offline and is the primary path.

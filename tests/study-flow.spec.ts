@@ -138,22 +138,59 @@ test("edits deck identity, sigil, and cards locally", async ({ page }, testInfo)
   await page.goto("/");
   await page.getByRole("button", { name: "Decks" }).click();
   await page.getByRole("button", { name: "Edit Mycology deck" }).click();
-  const editor = page.getByRole("dialog", { name: "Edit Mycology deck" });
+  const editor = page.locator(".deck-editor-view");
+  await expect(editor.getByRole("navigation", { name: "Card pages" })).toBeVisible();
   await editor.getByLabel("Name", { exact: true }).fill("Living Systems");
-  await editor.getByRole("button", { name: /Engineering/ }).click();
+  await editor.getByRole("button", { name: "Change deck sigil" }).click();
+  const sigilDialog = page.getByRole("dialog", { name: "Choose deck sigil" });
+  await sigilDialog.getByRole("button", { name: "Engineering" }).click();
+  await expect(sigilDialog).not.toBeVisible();
+  await expect(editor.getByRole("button", { name: "Change deck sigil" }).getByRole("img", { name: "Engineering sigil" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("deck-editor-view.png"), fullPage: true });
   await editor.getByRole("button", { name: "+ Add card" }).click();
-  await editor.getByLabel("Front").first().fill("What carries voltage through a circuit?");
-  await editor.getByLabel("Back").first().fill("Electric current.");
+  const cardDialog = page.getByRole("dialog", { name: /Edit card: New question/ });
+  await cardDialog.getByLabel("Front").fill("What carries voltage through a circuit?");
+  await cardDialog.getByLabel("Back").fill("Electric current.");
+  await expect(cardDialog.getByText("Front preview")).toBeVisible();
+  await expect(cardDialog.getByText("Back preview")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("deck-editor.png"), fullPage: true });
+  await cardDialog.getByRole("button", { name: "Save card" }).click();
   await editor.getByRole("button", { name: "Save deck" }).click();
 
   await expect(page.getByRole("article", { name: "Living Systems deck" })).toContainText("ready");
   await page.reload();
   await page.getByRole("button", { name: "Decks" }).click();
   await page.getByRole("button", { name: "Edit Living Systems deck" }).click();
-  await page.getByPlaceholder("Search prompts and answers").fill("voltage");
-  await expect(page.getByLabel("Front")).toHaveValue("What carries voltage through a circuit?");
+  const reopened = page.locator(".deck-editor-view");
+  await reopened.getByPlaceholder("Search prompts and answers").fill("voltage");
+  await reopened.getByRole("button", { name: /Edit card: What carries voltage/ }).click();
+  const reopenedCard = page.getByRole("dialog", { name: /Edit card: What carries voltage/ });
+  await expect(reopenedCard.getByLabel("Front")).toHaveValue("What carries voltage through a circuit?");
   await expect(page.getByRole("img", { name: "Engineering sigil" }).first()).toBeVisible();
+});
+
+test("paginates large decks in the editor", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Decks" }).click();
+  await page.getByRole("button", { name: "Edit Norwegian deck" }).click();
+  const editor = page.locator(".deck-editor-view");
+  const pages = editor.getByRole("navigation", { name: "Card pages" });
+  const previous = pages.getByRole("button", { name: "Previous card page" });
+  const next = pages.getByRole("button", { name: "Next card page" });
+
+  await expect(pages).toContainText("Page 1 of 10");
+  await expect(previous).toBeDisabled();
+  await next.click();
+  await expect(pages).toContainText("Page 2 of 10");
+  await expect(previous).toBeEnabled();
+  for (let index = 0; index < 8; index += 1) await next.click();
+  await expect(pages).toContainText("Page 10 of 10");
+  await expect(next).toBeDisabled();
+
+  await editor.getByPlaceholder("Search prompts and answers").fill("no-such-norwegian-card");
+  await expect(editor.getByText(/No cards match/)).toBeVisible();
+  await editor.getByPlaceholder("Search prompts and answers").fill("");
+  await expect(pages).toContainText("Page 1 of 10");
 });
 
 test("renders upgraded due cards and persists weighted XP", async ({ page }, testInfo) => {

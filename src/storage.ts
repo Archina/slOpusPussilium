@@ -12,7 +12,11 @@ export const defaultLearnerState = (): LearnerState => ({
   experience: 0,
   streak: 0,
   lastStudyDate: null,
+  embers: 0,
   cards: {},
+  cardAdaptation: {},
+  reforges: {},
+  retiredSourceMigration: 1,
   decks: {},
   deckEdits: {},
   customDecks: [],
@@ -24,7 +28,7 @@ function loadState(): LearnerState {
     const value = localStorage.getItem(STORAGE_KEY);
     if (!value) return defaultLearnerState();
     const parsed = JSON.parse(value) as Partial<LearnerState> & { points?: number };
-    return { ...defaultLearnerState(), ...parsed, experience: parsed.experience ?? parsed.points ?? 0, cards: parsed.cards ?? {}, decks: parsed.decks ?? {}, deckEdits: parsed.deckEdits ?? {}, customDecks: parsed.customDecks ?? [], librarySort: parsed.librarySort ?? { field: "name", direction: "asc" } };
+    return { ...defaultLearnerState(), ...parsed, experience: parsed.experience ?? parsed.points ?? 0, embers: parsed.embers ?? 0, cards: parsed.cards ?? {}, cardAdaptation: parsed.cardAdaptation ?? {}, reforges: parsed.reforges ?? {}, retiredSourceMigration: parsed.retiredSourceMigration ?? 0, decks: parsed.decks ?? {}, deckEdits: parsed.deckEdits ?? {}, customDecks: parsed.customDecks ?? [], librarySort: parsed.librarySort ?? { field: "name", direction: "asc" } };
   } catch {
     return defaultLearnerState();
   }
