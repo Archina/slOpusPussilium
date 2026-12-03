@@ -233,6 +233,8 @@ test("spends Easy-answer Momentum on a bonus-card batch", async ({ page }, testI
   await page.screenshot({ path: testInfo.outputPath("momentum-slider.png"), fullPage: true });
   await page.getByRole("button", { name: "Spend 6 · Draw 3 bonus cards" }).click();
   await expect(card).toBeVisible();
+  await expect(card).toHaveAttribute("aria-pressed", "false");
+  await expect(card).not.toHaveClass(/is-flipped/);
   await expect(page.getByLabel("4 momentum")).toBeVisible();
   await expect(page.getByText("10 / 13")).toBeVisible();
 });

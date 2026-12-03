@@ -2,7 +2,7 @@
 // https://<user>.github.io/<repo>/ (GitHub Pages).
 const SCOPE = self.registration.scope;
 const INDEX = SCOPE;
-const CACHE = "opus-pusillium-v5";
+const CACHE = "opus-pusillium-v6";
 
 self.addEventListener("install", (event) => event.waitUntil(
   caches.open(CACHE)

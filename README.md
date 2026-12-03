@@ -2,6 +2,12 @@
 
 An offline-first PWA prototype for esoteric study: Latin, Mycology, and Alchemy.
 
+## Release notes
+
+### 2026-12-03
+
+- Fixed the first Momentum bonus card opening on its answer side instead of its question side.
+
 ## Develop on NixOS
 
 ```sh

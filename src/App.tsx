@@ -159,6 +159,9 @@ function Study({ deck, sessionCards, bonusCards, difficulty, embers, close, onRe
       if (rating === "hard") setQueue(([first, ...rest]) => [...rest, first]);
       if (rating === "good" || rating === "easy") {
         if (queue.length === 1) {
+          setRevealed(false);
+          setWriting(false);
+          setAnswerWritten(false);
           if (nextMomentum >= MOMENTUM_COST && bonusIndex < bonusCards.length) setAwaitingBonus(true);
           else finishSession();
           setReturning(null);
